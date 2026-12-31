@@ -1,0 +1,12 @@
+// Cloudflare Workers: no code, only the files of the site. See "Deploy" in the README.
+// Which files are served is in .assetsignore, their headers in _headers.
+{
+    "name": "tcg-portfolio",
+    "compatibility_date": "2026-10-01",
+    "assets": {
+        "directory": ".",
+        // A real 404 for what does not exist, not the page again: the cards are after a #, which
+        // never reaches the server.
+        "not_found_handling": "none"
+    }
+}

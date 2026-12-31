@@ -1,0 +1,18 @@
+# Read by Cloudflare: the same rules as tools/nginx.example.conf.
+
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  # The rest of the policy is in index.html; a <meta> cannot carry this part.
+  Content-Security-Policy: frame-ancestors 'none'
+  # Not gyroscope nor accelerometer: the cards follow the phone's tilt.
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# No rule for the page, the scripts and the styles: Cloudflare has them checked on every visit
+# (max-age=0, must-revalidate), so they always match each other. The fonts never change. A picture
+# replaced under the same name can take a month to show for someone who has already been here.
+/public/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/public/img/*
+  Cache-Control: public, max-age=2592000

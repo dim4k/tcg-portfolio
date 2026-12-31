@@ -59,13 +59,29 @@ French texts, script hashes, weights). GitHub Actions runs it too.
 
 ## Deploy
 
+### Cloudflare Workers
+
+[antoine.kim](https://antoine.kim) runs there, for free: every push to `main` is checked and deployed.
+
+1. Cloudflare dashboard > *Workers & Pages* > *Create application* > import the repository.
+2. Build command: `node tools/check.mjs`. Deploy command: `npx wrangler deploy`.
+3. Give the Worker an address: its *Domains* tab, or, if the domain already points to a server that
+   its subdomains rely on, a route `example.com/*` (*Workers Routes*, on the domain's page). A route
+   leaves the DNS records alone.
+
+[`wrangler.jsonc`](wrangler.jsonc) is the configuration, [`.assetsignore`](.assetsignore) says what is
+served and [`_headers`](_headers) sets the caching and security headers.
+
+### Anywhere else
+
 Upload `index.html` and `public/` to any static host (GitHub Pages, Netlify, nginx, S3…).
 
 [`tools/nginx.example.conf`](tools/nginx.example.conf) is a commented nginx configuration with the
 caching, compression and security headers the site expects. Three things to know:
 
-- **Behind Cloudflare**, set *Browser Cache TTL* to "Respect Existing Headers". Otherwise it replaces
-  `no-cache` with its own delay, and a visitor can get new and old scripts together after an update.
+- **With your own server behind Cloudflare**, set *Browser Cache TTL* to "Respect Existing Headers".
+  Otherwise it replaces `no-cache` with its own delay, and a visitor can get new and old scripts
+  together after an update.
 - **Unknown addresses should answer 404.** Serving `index.html` for everything, as single-page apps do,
   is not needed: cards are addressed after a `#`.
 - **Inline scripts** are allowed by hash in the `Content-Security-Policy` at the top of `index.html`.

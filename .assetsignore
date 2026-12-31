@@ -1,0 +1,4 @@
+# What Cloudflare must not serve: everything but the page and public/ (same syntax as .gitignore).
+/*
+!/index.html
+!/public
