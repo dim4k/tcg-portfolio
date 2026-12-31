@@ -85,8 +85,8 @@ caching, compression and security headers the site expects. Three things to know
 - **Unknown addresses should answer 404.** Serving `index.html` for everything, as single-page apps do,
   is not needed: cards are addressed after a `#`.
 - **Inline scripts** are allowed by hash in the `Content-Security-Policy` at the top of `index.html`.
-  After changing one, `node tools/check.mjs` prints the new hashes. A host that adds its own scripts
-  to the page (analytics, email obfuscation) will see them blocked.
+  After changing one, `node tools/check.mjs` prints the new hashes. Cloudflare Web
+  Analytics is allowed too; any other script a host adds to the page will be blocked.
 
 ## Make it yours
 
