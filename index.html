@@ -2,7 +2,17 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <!-- Before any script. The hashes are those of the inline scripts, in order: after a change
+             to one, comments included, node tools/check.mjs prints the new ones. Inline styles stay
+             allowed, for the block below and the style attributes the modules write. -->
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; script-src 'self' 'sha256-9yOpRWOxEdFSHO5QHmjJkjiaw63uqR0nuF7XSyMuSi8=' 'sha256-Opq9lJOjUjnLEiNzTjfndjvH9yU5z9hR/0bYY2vG6Ig=' 'sha256-doUdxBUaf5hy1ygj6is8gPaULoMEk2yQ644qkqSYKqE='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'"
+        />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+        <meta name="color-scheme" content="dark" />
+        <!-- The browser's own bars: DeckManager.updateBackground() keeps it with the card in front. -->
+        <meta name="theme-color" content="#0b0b0b" />
         <title>Antoine Kim - Engineering Manager</title>
 
         <!-- Before any stylesheet, so the first paint already shows the right loader, in the
@@ -10,9 +20,12 @@
              Language: ?lang= in the address, else the visitor's choice (key mirrored in
              LANG_KEY, i18n.js), else the browser's.
              Loader: the boosters show until one has ever been opened (key mirrored in
-             CONFIG.BOOSTER_KEY), and never for reduced motion or a link to a specific card.
-             Preloads: the picture of the card the deck will open on, only when it is the
-             first card of CONFIG.SETS (keep in sync), and the packs' font with the boosters. -->
+             CONFIG.BOOSTER_KEY), and never for reduced motion or a link to a card or a set.
+             Preloads: the picture of the card the deck will open on (PICTURES: the cards and
+             sets of CONFIG.SETS a link can name, checked by tools/check.mjs), and the fonts of
+             the screen to come.
+             The hash of this script is in the Content-Security-Policy above: tools/check.mjs
+             gives the new one after a change. -->
         <script>
             (function () {
                 var root = document.documentElement;
@@ -29,8 +42,39 @@
                 var lang = asked || store.lang || (/^fr\b/i.test(browser) ? "fr" : "en");
                 root.lang = lang === "fr" ? "fr" : "en";
 
+                // Slug or set id: its picture, under public/img/. The sets come first, in order.
+                var SETS = ["base", "after-hours", "off-the-clock"];
+                var PICTURES = {
+                    base: "ak",
+                    "after-hours": "projects/map2poster",
+                    "off-the-clock": "off-the-clock/cycling",
+                    profile: "ak",
+                    stack: "tech-stack",
+                    experience: "experience",
+                    projects: "projects/projects",
+                    about: "elephant",
+                    map2poster: "projects/map2poster",
+                    kimpay: "projects/kimpay",
+                    mixera: "projects/mixera",
+                    naolib: "projects/naolib",
+                    ezloc: "projects/ezloc",
+                    cookim: "projects/cookim",
+                    "tcg-portfolio": "projects/tcg-portfolio",
+                    cycling: "off-the-clock/cycling",
+                    photography: "off-the-clock/photography",
+                    cinema: "off-the-clock/cinema",
+                    nantes: "elephant",
+                    follow: "off-the-clock/follow",
+                };
+                var slug = "";
+                try {
+                    slug = decodeURIComponent(window.location.hash.slice(1));
+                } catch (e) {
+                    // Not a valid encoding: it names nothing.
+                }
+
                 var calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                var deepLink = window.location.hash.length > 1;
+                var deepLink = Object.prototype.hasOwnProperty.call(PICTURES, slug);
                 var booster = !store.opened && !calm && !deepLink;
                 root.dataset.intro = booster ? "booster" : "skeleton";
 
@@ -45,13 +89,22 @@
                     if (as === "image") link.fetchPriority = "high";
                     document.head.appendChild(link);
                 }
-                // The deck opens on the first card of the first set opened, in config order; with
-                // none opened (reduced motion), on the first set's.
-                var opened = store.opened.split(",");
-                if (!booster && !deepLink && (!store.opened || opened.indexOf("base") >= 0)) {
-                    preload("public/img/ak.avif", "image", "image/avif");
+                if (booster) {
+                    // The name and the packs, then the rest of the lobby.
+                    preload("public/fonts/unbounded.woff2", "font", "font/woff2");
+                    preload("public/fonts/poppins-600.woff2", "font", "font/woff2");
+                    return;
                 }
-                if (booster) preload("public/fonts/unbounded.woff2", "font", "font/woff2");
+                // The card titles and buttons.
+                preload("public/fonts/poppins-700.woff2", "font", "font/woff2");
+                // The card or set of the link, else the first set opened, in config order; with
+                // none opened (reduced motion), the first set.
+                var opened = store.opened.split(",");
+                var first = SETS.filter(function (id) {
+                    return opened.indexOf(id) >= 0;
+                })[0];
+                var picture = PICTURES[deepLink ? slug : slug ? "" : first || SETS[0]];
+                if (picture) preload("public/img/" + picture + ".avif", "image", "image/avif");
             })();
         </script>
 
@@ -59,11 +112,17 @@
             name="description"
             content="Antoine Kim — Engineering Manager. An interactive trading-card style portfolio showcasing technical leadership, full-stack and DevOps expertise."
         />
+        <!-- i18n.js adds ?lang= to it when the address names the language. -->
         <link rel="canonical" href="https://antoine.kim/" />
+        <link rel="alternate" hreflang="en" href="https://antoine.kim/?lang=en" />
+        <link rel="alternate" hreflang="fr" href="https://antoine.kim/?lang=fr" />
+        <link rel="alternate" hreflang="x-default" href="https://antoine.kim/" />
 
         <!-- Open Graph. Scrapers (LinkedIn, Slack, X) only accept absolute URLs.
              The image is generated from tools/og-image.html, see the README. -->
         <meta property="og:type" content="website" />
+        <meta property="og:locale" content="en_US" />
+        <meta property="og:locale:alternate" content="fr_FR" />
         <meta property="og:url" content="https://antoine.kim/" />
         <meta property="og:title" content="Antoine Kim - Engineering Manager" />
         <meta
@@ -86,6 +145,29 @@
             content="An interactive trading-card style developer portfolio."
         />
         <meta name="twitter:image" content="https://antoine.kim/public/img/og-image.jpg" />
+
+        <!-- Who the page is about, for search engines. -->
+        <script type="application/ld+json">
+            {
+                "@context": "https://schema.org",
+                "@type": "Person",
+                "name": "Antoine Kim",
+                "jobTitle": "Engineering Manager",
+                "url": "https://antoine.kim/",
+                "image": "https://antoine.kim/public/img/ak.jpg",
+                "address": {
+                    "@type": "PostalAddress",
+                    "addressLocality": "Nantes",
+                    "addressCountry": "FR"
+                },
+                "sameAs": [
+                    "https://www.linkedin.com/in/antoine-kim/",
+                    "https://github.com/dim4k",
+                    "https://x.com/AntoineKim_",
+                    "https://www.instagram.com/mikotna/"
+                ]
+            }
+        </script>
 
         <link rel="icon" href="public/img/favicon/favicon.ico" sizes="48x48" />
         <link
@@ -111,25 +193,39 @@
         />
         <link rel="manifest" href="public/img/favicon/site.webmanifest" />
 
-        <!-- Self-hosted fonts (fonts.css). The card titles and buttons are in Poppins 700. -->
-        <link
-            rel="preload"
-            as="font"
-            type="font/woff2"
-            href="public/fonts/poppins-700.woff2"
-            crossorigin
-        />
-
-        <!-- Separate links, not @import: an import chain downloads strictly one file after another. -->
-        <link rel="stylesheet" href="public/css/modules/fonts.css" />
-        <link rel="stylesheet" href="public/css/modules/base.css" />
-        <link rel="stylesheet" href="public/css/modules/effects.css" />
-        <link rel="stylesheet" href="public/css/modules/binder.css" />
-        <link rel="stylesheet" href="public/css/modules/responsive.css" />
+        <!-- Separate files, not @import: an import chain downloads strictly one file after another. -->
+        <link rel="preload" as="style" href="public/css/modules/fonts.css" data-sheet />
+        <link rel="preload" as="style" href="public/css/modules/base.css" data-sheet />
+        <link rel="preload" as="style" href="public/css/modules/effects.css" data-sheet />
+        <link rel="preload" as="style" href="public/css/modules/binder.css" data-sheet />
+        <link rel="preload" as="style" href="public/css/modules/responsive.css" data-sheet />
+        <!-- The loader below is styled inline: it must not wait for these. A stylesheet added by
+             a script does not hold the first paint back; the app does wait for them all, on
+             "styles-ready" (main.js). Placed here, they come before the inline styles. -->
+        <script>
+            (function () {
+                var here = document.currentScript;
+                var sheets = document.querySelectorAll("link[data-sheet]");
+                var left = sheets.length;
+                function settled() {
+                    left -= 1;
+                    if (left) return;
+                    document.documentElement.dataset.styled = "";
+                    document.dispatchEvent(new Event("styles-ready"));
+                }
+                sheets.forEach(function (sheet) {
+                    var link = document.createElement("link");
+                    link.rel = "stylesheet";
+                    link.onload = link.onerror = settled;
+                    link.href = sheet.href;
+                    here.before(link);
+                });
+            })();
+        </script>
 
         <!-- The whole module graph, fetched at once: otherwise each module is only found once
              the one importing it has arrived, four round trips deep. Keep in sync with the
-             imports. The card styles are fetched by tcg-card.js (crossorigin: fetch() sends
+             imports (tools/check.mjs does). The card styles are fetched by tcg-card.js (crossorigin: fetch() sends
              same-origin requests in cors mode). -->
         <link rel="modulepreload" href="public/js/main.js" />
         <link rel="modulepreload" href="public/js/config.js" />
@@ -145,15 +241,19 @@
         <link rel="modulepreload" href="public/js/modules/card-renderer.js" />
         <link rel="modulepreload" href="public/js/modules/collection-drawer.js" />
         <link rel="modulepreload" href="public/js/modules/collection.js" />
+        <link rel="modulepreload" href="public/js/modules/contact-menu.js" />
         <link rel="modulepreload" href="public/js/modules/deck-manager.js" />
         <link rel="modulepreload" href="public/js/modules/deck-nav.js" />
         <link rel="modulepreload" href="public/js/modules/deep-link.js" />
         <link rel="modulepreload" href="public/js/modules/gesture-hint.js" />
         <link rel="modulepreload" href="public/js/modules/icons.js" />
         <link rel="modulepreload" href="public/js/modules/interactions.js" />
+        <link rel="modulepreload" href="public/js/modules/page-history.js" />
         <link rel="modulepreload" href="public/js/modules/seen-tracker.js" />
+        <link rel="modulepreload" href="public/js/modules/share.js" />
         <link rel="modulepreload" href="public/js/modules/simplex-noise.js" />
         <link rel="modulepreload" href="public/js/modules/swirl-background.js" />
+        <link rel="modulepreload" href="public/js/modules/toast.js" />
         <link rel="modulepreload" href="public/js/modules/utils.js" />
         <link
             rel="preload"
@@ -165,6 +265,89 @@
         <!-- Critical inline styles so the loader shows instantly,
              before stylesheets/fonts finish downloading. -->
         <style>
+            /* What the loader needs of base.css, which comes later. */
+            *,
+            *::before,
+            *::after {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            html {
+                color-scheme: dark;
+            }
+            body {
+                overflow: hidden;
+                background-color: #101010;
+            }
+            /* Visible to screen readers only. */
+            .sr-only {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                padding: 0;
+                margin: -1px;
+                overflow: hidden;
+                clip: rect(0, 0, 0, 0);
+                white-space: nowrap;
+                border: 0;
+                /* Not a heading's bold: it would download a font for a text nobody sees. */
+                font-weight: 400;
+            }
+
+            /* Until the app has started (main.js), only the loader shows: what is under it has
+               neither its styles nor its content yet. */
+            html:not([data-app="ready"]) body > :not(#app-loader, .fallback),
+            html:not([data-app="ready"]) :is(.booster-hint, .booster-actions, .booster-lang) {
+                visibility: hidden;
+            }
+
+            /* The same content as plain text, when the app cannot start or without JavaScript. */
+            .fallback {
+                display: none;
+                position: fixed;
+                inset: 0;
+                z-index: 10;
+                overflow-y: auto;
+                padding: max(32px, env(safe-area-inset-top)) 20px 48px;
+                background: #0f0f12;
+                color: #eee;
+                font: 400 16px/1.55 "Lato", system-ui, sans-serif;
+            }
+            .fallback > * {
+                max-width: 62ch;
+                margin-inline: auto;
+            }
+            .fallback h2 {
+                font-size: 26px;
+                line-height: 1.2;
+            }
+            .fallback h3 {
+                margin-top: 22px;
+                font-size: 17px;
+            }
+            .fallback p {
+                margin-top: 8px;
+            }
+            .fallback ul {
+                margin-top: 8px;
+                padding-left: 20px;
+            }
+            .fallback a {
+                color: #ffcf6b;
+            }
+            .fallback article + article {
+                margin-top: 40px;
+                padding-top: 32px;
+                border-top: 1px solid rgba(255, 255, 255, 0.15);
+            }
+            html[data-app="failed"] #app-loader {
+                display: none;
+            }
+            html[data-app="failed"] .fallback {
+                display: block;
+            }
+
             #app-loader {
                 position: fixed;
                 inset: 0;
@@ -411,12 +594,12 @@
             .booster {
                 /* The pack being cut. While picking, the packs are laid out on a grid of
                    --cols by --rows (written by booster-intro.js), each small enough to fit,
-                   with room under each one for its tagline (--row-gap). On a narrow screen
+                   with room under each one for its caption (--row-gap). On a narrow screen
                    they are a carousel instead, the middle pack --car-w wide. On the first
                    visit the title above takes --hero-room of the height. */
-                --cols: 2;
+                --cols: 3;
                 --rows: 1;
-                --row-gap: 56px;
+                --row-gap: 72px;
                 --hero-room: 0px;
                 --pack-w: min(
                     380px,
@@ -426,9 +609,10 @@
                 --pick-w: min(
                     calc(var(--pack-w) * 0.66),
                     calc((100vw - 32px - (var(--cols) - 1) * 20px) / var(--cols)),
-                    calc((100dvh - 230px - var(--hero-room) - (var(--rows) - 1) * var(--row-gap)) / var(--rows) * 0.68)
+                    calc((100dvh - 246px - var(--hero-room) - (var(--rows) - 1) * var(--row-gap)) / var(--rows) * 0.68)
                 );
-                --car-w: min(calc(100vw - 140px), calc((100dvh - 280px - var(--hero-room)) * 0.68), 280px);
+                /* While picking, room for the two lines of a pack's caption. */
+                --car-w: min(calc(100vw - 140px), calc((100dvh - 296px - var(--hero-room)) * 0.68), 280px);
                 display: flex;
                 flex-direction: column;
                 align-items: center;
@@ -494,7 +678,7 @@
                 font-size: 13px;
                 letter-spacing: 0.1em;
                 text-transform: uppercase;
-                color: rgba(255, 255, 255, 0.62);
+                color: rgba(255, 255, 255, 0.8);
             }
             @media (max-width: 600px) {
                 #app-loader:not(.is-reopen) .booster[data-phase="pick"] {
@@ -513,10 +697,12 @@
                 position: absolute;
                 top: max(24px, env(safe-area-inset-top));
                 right: max(24px, env(safe-area-inset-right));
-                padding: 9px 14px;
-                border-radius: 99px;
+                /* The same button as in the toolbar (.view-toggle-btn.lang-btn, base.css). */
+                min-height: 44px;
+                padding: 10px 14px;
+                border-radius: 30px;
                 border: 1px solid rgba(255, 255, 255, 0.2);
-                background: rgba(255, 255, 255, 0.08);
+                background: rgba(255, 255, 255, 0.1);
                 color: #fff;
                 font: 600 13px/1 "Poppins", system-ui, sans-serif;
                 letter-spacing: 0.06em;
@@ -660,7 +846,7 @@
             .booster[data-phase="pick"] .booster-stage {
                 width: calc(var(--cols) * (var(--pick-w) + 20px) - 20px);
                 height: calc(var(--rows) * (var(--pick-w) / 0.68 + var(--row-gap)) - var(--row-gap));
-                margin-bottom: 30px;
+                margin-bottom: 46px;
                 aspect-ratio: auto;
             }
             .booster[data-phase="pick"][data-layout="carousel"] .booster-stage {
@@ -716,19 +902,38 @@
                 visibility: hidden;
             }
 
-            /* What the pack holds, under it while picking. */
+            /* The packs while the app loads: their outline, at their place, until
+               booster-intro.js builds the real ones (three, like the sets of a first visit). */
+            .pack-skeleton::before {
+                content: "";
+                position: absolute;
+                inset: 0;
+                border-radius: 4px;
+                background: linear-gradient(160deg, #26242c, #17161b);
+                box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+            }
+
+            /* What the pack holds, under it while picking: its tagline, then its cards. */
             .pack-tagline {
                 position: absolute;
                 left: 50%;
                 top: calc(100% + 20px);
                 translate: -50% 0;
                 white-space: nowrap;
-                font: 600 13px/1.2 "Poppins", system-ui, sans-serif;
+                text-align: center;
+                font: 600 13px/1.4 "Poppins", system-ui, sans-serif;
                 letter-spacing: 0.02em;
                 color: color-mix(in oklab, var(--hi) 55%, #fff);
+                /* Off the reflection of the pack behind it. */
+                text-shadow: 0 0 3px #0b0b0b, 0 0 6px #0b0b0b, 0 0 10px #0b0b0b;
                 opacity: 0;
                 transition: opacity 0.3s ease;
                 pointer-events: none;
+            }
+            .pack-tagline small {
+                display: block;
+                font-size: 12px;
+                color: rgba(255, 255, 255, 0.75);
             }
             .booster[data-phase="pick"] .pack-tagline {
                 opacity: 1;
@@ -737,27 +942,13 @@
                 opacity: 0;
             }
 
-            /* A set added since the visitor's last visit (collection.js). */
-            .new-ribbon {
-                position: absolute;
-                z-index: 2;
-                padding: 5px 9px;
-                border-radius: 99px;
-                background: #ffcf6b;
-                color: #24170a;
-                font: 700 11px/1 "Poppins", system-ui, sans-serif;
-                letter-spacing: 0.04em;
-                text-transform: uppercase;
-                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-                pointer-events: none;
-            }
-            .pack-bob > .new-ribbon {
+            /* A set added since the visitor's last visit (collection.js; .tag-new: base.css). */
+            .pack-bob > .tag-new {
                 top: 2%;
                 right: -4%;
-                rotate: 8deg;
                 display: none;
             }
-            .booster[data-phase="pick"] .pack-slot.is-new .new-ribbon {
+            .booster[data-phase="pick"] .pack-slot.is-new .tag-new {
                 display: block;
             }
             .pack-slot[hidden] {
@@ -804,8 +995,12 @@
                 transition: transform 0.25s ease-out;
                 /* Follows the serrated outline, unlike box-shadow. */
                 filter: drop-shadow(0 26px 30px rgba(0, 0, 0, 0.55));
-                /* 0.7s intervals: steps(14) is the 50ms grid of the idle loops (pack-float). */
-                animation: pack-sheen 7s steps(14) infinite alternate;
+                /* 0.7s intervals: steps(14) is the 50ms grid of the idle loops (pack-float). There
+                   and back once: a sheen without end would restyle every pack 20 times a
+                   second for as long as the lobby stays open. */
+                --px: 15%;
+                --py: 10%;
+                animation: pack-sheen 7s steps(14) 2 alternate;
             }
             .pack.is-tracking,
             .pack-half {
@@ -1044,11 +1239,19 @@
                 animation: ghost-slash 2.8s cubic-bezier(0.6, 0, 0.3, 1) infinite;
             }
 
+            /* The quiet row under the packs: skip, go back to the choice, LinkedIn. */
+            .booster-actions {
+                position: relative;
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 4px 12px;
+            }
             .booster-skip {
-                padding: 8px 12px;
+                padding: 12px;
                 border: 0;
                 background: none;
-                color: rgba(255, 255, 255, 0.55);
+                color: rgba(255, 255, 255, 0.7);
                 font: 600 13px "Poppins", system-ui, sans-serif;
                 text-decoration: underline;
                 text-underline-offset: 4px;
@@ -1056,6 +1259,20 @@
             }
             .booster-skip:hover {
                 color: #fff;
+            }
+            .booster-skip[hidden],
+            #app-loader.is-reopen .booster-linkedin,
+            .booster:not([data-phase="pick"]) .booster-linkedin {
+                display: none;
+            }
+            /* The keyboard's way to turn a card over: it shows once it has the focus. */
+            .booster-reveal-btn:not(:focus-visible) {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                padding: 0;
+                overflow: hidden;
+                clip: rect(0, 0, 0, 0);
             }
             .booster-skip:focus-visible {
                 outline: 2px solid #fff;
@@ -1065,7 +1282,7 @@
             /* Cut: the hint and the skip link go. An animation, not a transition: the hint is
                already animated (pulse). */
             #app-loader.is-cut .booster-hint,
-            #app-loader.is-cut .booster-skip {
+            #app-loader.is-cut .booster-actions {
                 animation: fade-out 0.25s ease forwards;
             }
 
@@ -1168,18 +1385,18 @@
             @keyframes hint-pulse {
                 12.5%,
                 87.5% {
-                    opacity: 0.934;
+                    opacity: 0.971;
                 }
                 25%,
                 75% {
-                    opacity: 0.775;
+                    opacity: 0.9;
                 }
                 37.5%,
                 62.5% {
-                    opacity: 0.616;
+                    opacity: 0.829;
                 }
                 50% {
-                    opacity: 0.55;
+                    opacity: 0.8;
                 }
             }
 
@@ -1195,6 +1412,16 @@
                 }
             }
         </style>
+        <noscript>
+            <style>
+                #app-loader {
+                    display: none;
+                }
+                .fallback {
+                    display: block;
+                }
+            </style>
+        </noscript>
     </head>
     <body>
         <div id="app-loader">
@@ -1210,22 +1437,45 @@
             >
                 FR
             </button>
+            <!-- data-fr: the French of what shows before the app runs (same as in fr.js,
+                 checked by tools/check.mjs). -->
             <div class="booster" data-phase="pick">
                 <!-- Who this is, on a first visit, before anything is opened -->
                 <header class="booster-hero">
-                    <p class="booster-role" data-i18n="lobby.role">Engineering Manager</p>
-                    <h1 class="booster-name">Antoine Kim</h1>
-                    <p class="booster-lede" data-i18n="lobby.lede">
+                    <p class="booster-role" data-i18n="lobby.role" data-fr="Engineering Manager">Engineering Manager</p>
+                    <p class="booster-name">Antoine Kim</p>
+                    <p class="booster-lede" data-i18n="lobby.lede" data-fr="Ouvrez un booster pour découvrir mon travail, mes projets perso et ma vie hors du travail.">
                         Open a booster to explore my work, my side projects and life off the clock.
                     </p>
                 </header>
                 <p class="booster-hint" id="booster-hint" aria-live="polite" data-i18n="booster.pick">Pick a booster</p>
-                <!-- One pack per set of CONFIG.SETS, built by booster-intro.js. Their styles are
-                     here, so they show the moment the module runs. -->
-                <div class="booster-stage"></div>
-                <button class="booster-skip" id="booster-skip" type="button" data-i18n="booster.skipIntro">
-                    Skip intro
-                </button>
+                <!-- The card just revealed, for screen readers -->
+                <p class="sr-only" id="booster-status" aria-live="polite"></p>
+                <!-- One pack per set of CONFIG.SETS, built by booster-intro.js in place of these
+                     outlines. Their styles are here, so they show the moment the module runs. -->
+                <div class="booster-stage">
+                    <div class="pack-slot pack-skeleton is-centre" style="--col: 0; --off: 0"></div>
+                    <div class="pack-slot pack-skeleton" style="--col: 1; --off: 1"></div>
+                    <div class="pack-slot pack-skeleton is-far" style="--col: 2; --off: 2"></div>
+                </div>
+                <div class="booster-actions">
+                    <button class="booster-skip booster-reveal-btn" id="booster-reveal" type="button" data-i18n="booster.reveal" hidden>
+                        Reveal the card
+                    </button>
+                    <button class="booster-skip" id="booster-back" type="button" data-i18n="booster.other" hidden>
+                        Pick another booster
+                    </button>
+                    <button class="booster-skip" id="booster-skip" type="button" data-i18n="booster.skipIntro">
+                        Skip intro
+                    </button>
+                    <a
+                        class="booster-skip booster-linkedin"
+                        href="https://www.linkedin.com/in/antoine-kim/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >LinkedIn</a
+                    >
+                </div>
             </div>
 
             <div class="skeleton-card" role="status" aria-label="Loading" data-i18n-label="loading">
@@ -1257,24 +1507,108 @@
             </div>
         </div>
 
-        <!-- Safety net: never trap the user behind the loader if the
-             module fails to load for any reason. Once main.js runs it owns the loader,
-             and the booster legitimately waits for a tap. -->
+        <!-- Right after the loader, so it is right from the first paint: the packs in a carousel
+             on a narrow screen (CAROUSEL_BELOW, booster-intro.js), the texts in French.
+             And the safety net: never trap the visitor behind the loader if the app fails to
+             start for any reason. The plain version below shows instead. Its hash is in the
+             Content-Security-Policy too. -->
         <script>
-            window.addEventListener("load", function () {
-                setTimeout(function () {
-                    if (document.documentElement.dataset.app === "ready") return;
-                    var l = document.getElementById("app-loader");
-                    if (!l) return;
-                    l.classList.add("is-hidden");
+            (function () {
+                var root = document.documentElement;
+                var loader = document.getElementById("app-loader");
+                if (window.innerWidth < 600) {
+                    loader.querySelector(".booster").dataset.layout = "carousel";
+                }
+                if (root.lang === "fr") {
+                    loader.querySelectorAll("[data-fr]").forEach(function (el) {
+                        el.textContent = el.dataset.fr;
+                    });
+                }
+                window.addEventListener("load", function () {
                     setTimeout(function () {
-                        l.remove();
-                    }, 600);
-                }, 8000);
-            });
+                        if (!root.dataset.app) root.dataset.app = "failed";
+                    }, 8000);
+                });
+            })();
         </script>
 
+        <!-- The plain version: shown without JavaScript or when the app cannot start, and read by
+             search engines. In both languages, since nothing can pick one. -->
+        <section class="fallback" id="fallback">
+            <article lang="en">
+                <h2>Antoine Kim, Engineering Manager</h2>
+                <p>
+                    The interactive version of this page could not start.
+                    <a href="./">Reload the page</a>, or read the short version here.
+                </p>
+                <p>
+                    Based in Nantes, France. Technical leadership and team management, writing code
+                    since 2011. Open to offers.
+                </p>
+                <h3>Experience</h3>
+                <ul>
+                    <li>2026 to now: Engineering Manager, Recommerce</li>
+                    <li>2024 to 2026: Lead Dev Manager, Recommerce</li>
+                    <li>2020 to 2024: Lead Developer, Recommerce</li>
+                    <li>2017 to 2020: Backend Developer, Recommerce</li>
+                    <li>2014 to 2017: Full-stack Developer, Groupe Zéphir</li>
+                </ul>
+                <h3>Side projects</h3>
+                <ul>
+                    <li><a href="https://github.com/dim4k/map2poster">Map2Poster</a>: any city as a print-ready poster</li>
+                    <li><a href="https://github.com/dim4k/kimpay">Kimpay</a>: group expenses, to the cent</li>
+                    <li><a href="https://github.com/dim4k/mixera">MixEra</a>: a music quiz: guess the year</li>
+                    <li><a href="https://github.com/dim4k/ha-naolib">Naolib</a>: Nantes transit in Home Assistant</li>
+                    <li><a href="https://github.com/dim4k/ezloc">EzLoc</a>: holiday rental site with its own CMS</li>
+                    <li>All of them on <a href="https://github.com/dim4k">GitHub</a></li>
+                </ul>
+                <h3>Contact</h3>
+                <ul>
+                    <li><a href="https://www.linkedin.com/in/antoine-kim/">LinkedIn</a></li>
+                    <li><!--email_off--><a href="mailto:contact@antoine.kim">contact@antoine.kim</a><!--/email_off--></li>
+                </ul>
+            </article>
+            <article lang="fr">
+                <h2>Antoine Kim, Engineering Manager</h2>
+                <p>
+                    La version interactive de cette page n'a pas pu démarrer.
+                    <a href="./">Rechargez la page</a>, ou lisez ici la version courte.
+                </p>
+                <p>
+                    À Nantes, en France. Leadership technique et management d'équipe, du code depuis
+                    2011. Ouvert aux propositions.
+                </p>
+                <h3>Parcours</h3>
+                <ul>
+                    <li>Depuis 2026&nbsp;: Engineering Manager, Recommerce</li>
+                    <li>2024 à 2026&nbsp;: Lead Dev Manager, Recommerce</li>
+                    <li>2020 à 2024&nbsp;: Lead Developer, Recommerce</li>
+                    <li>2017 à 2020&nbsp;: Développeur backend, Recommerce</li>
+                    <li>2014 à 2017&nbsp;: Développeur full-stack, Groupe Zéphir</li>
+                </ul>
+                <h3>Projets personnels</h3>
+                <ul>
+                    <li><a href="https://github.com/dim4k/map2poster">Map2Poster</a>&nbsp;: votre ville en affiche à imprimer</li>
+                    <li><a href="https://github.com/dim4k/kimpay">Kimpay</a>&nbsp;: dépenses de groupe, au centime près</li>
+                    <li><a href="https://github.com/dim4k/mixera">MixEra</a>&nbsp;: un quiz musical&nbsp;: devinez l'année</li>
+                    <li><a href="https://github.com/dim4k/ha-naolib">Naolib</a>&nbsp;: les transports nantais dans Home Assistant</li>
+                    <li><a href="https://github.com/dim4k/ezloc">EzLoc</a>&nbsp;: location de vacances, avec son CMS</li>
+                    <li>Tous sur <a href="https://github.com/dim4k">GitHub</a></li>
+                </ul>
+                <h3>Contact</h3>
+                <ul>
+                    <li><a href="https://www.linkedin.com/in/antoine-kim/">LinkedIn</a></li>
+                    <li><!--email_off--><a href="mailto:contact@antoine.kim">contact@antoine.kim</a><!--/email_off--></li>
+                </ul>
+            </article>
+        </section>
+
         <canvas id="canvas-background"></canvas>
+
+        <h1 class="sr-only">Antoine Kim, Engineering Manager</h1>
+        <!-- Whose site this is, for who lands on a card from a link; to the profile card. Hidden on
+             narrow screens, where the toolbar takes the width. -->
+        <a class="signature" href="#profile" data-i18n="signature">Antoine Kim · Engineering Manager</a>
 
         <div class="toolbar">
             <!-- Opens the collection drawer (collection-drawer.js) -->
@@ -1301,12 +1635,25 @@
                 id="view-toggle-btn"
                 class="view-toggle-btn"
                 type="button"
-                aria-pressed="false"
                 aria-controls="binder"
             >
                 <i data-icon="book-open"></i>
                 <span class="toolbar-label" data-i18n="view.binder">Binder</span>
             </button>
+            <!-- LinkedIn and the email address, always at hand (contact-menu.js) -->
+            <div class="contact">
+                <button
+                    id="contact-btn"
+                    class="view-toggle-btn contact-btn"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="contact-menu"
+                >
+                    <i data-icon="envelope"></i>
+                    <span class="toolbar-label" data-i18n="contact.title">Contact</span>
+                </button>
+                <div class="contact-menu" id="contact-menu" hidden></div>
+            </div>
             <!-- The other language: the page reloads in it (i18n.js) -->
             <button
                 id="lang-btn"
@@ -1332,6 +1679,14 @@
             </header>
             <!-- What seeing every card leads to (collection-drawer.js) -->
             <p class="collection-goal" id="collection-goal"></p>
+            <div class="collection-actions">
+                <button class="btn-primary" id="collection-next" type="button" data-i18n="collection.nextUnseen">
+                    Show the next card to see
+                </button>
+                <button class="btn-quiet" id="collection-open-all" type="button" data-i18n="collection.openAll" hidden>
+                    Open every booster
+                </button>
+            </div>
             <!-- One tile per set, built by collection-drawer.js -->
             <div class="collection-tiles" id="collection-tiles"></div>
             <!-- Back to square one: every booster sealed again. Asks before it does anything. -->
@@ -1349,6 +1704,7 @@
             </footer>
         </dialog>
 
+        <main>
         <div class="deck-container" id="deck">
             <!-- Cards will be dynamically rendered here by JS -->
             <!-- How to handle the deck, on a first visit only (gesture-hint.js) -->
@@ -1388,13 +1744,10 @@
         <button class="booster-dock" id="booster-dock" type="button" hidden>
             <span class="booster-dock-packs"></span>
             <span class="booster-dock-text"><b></b><small></small></span>
-            <span class="booster-dock-cta" data-i18n="dock.cta">Open</span>
-            <span class="new-ribbon" data-i18n="booster.new" aria-hidden="true">New</span>
+            <span class="booster-dock-cta btn-primary" data-i18n="dock.cta">Open</span>
+            <span class="tag-new" data-i18n="booster.new" aria-hidden="true">New</span>
         </button>
         <p class="sr-only" id="deck-status" aria-live="polite"></p>
-        <!-- Short news, such as the collection unlocking its secret booster (seen-tracker.js) -->
-        <p class="toast" id="toast" role="status" hidden></p>
-
         <section class="binder" id="binder" aria-label="Binder" data-i18n-label="binder.label" tabindex="-1" hidden>
             <div class="binder-stage">
                 <div class="binder-backing"></div>
@@ -1406,7 +1759,8 @@
                 <button id="binder-prev" type="button" aria-label="Previous page" data-i18n-label="binder.prevPage">
                     <i data-icon="chevron-left"></i>
                 </button>
-                <span id="binder-page">1 / 1</span>
+                <!-- The set, for screen readers, then the pages on show -->
+                <span id="binder-page" aria-live="polite"><span class="sr-only"></span><span></span></span>
                 <button id="binder-next" type="button" aria-label="Next page" data-i18n-label="binder.nextPage">
                     <i data-icon="chevron-right"></i>
                 </button>
@@ -1416,10 +1770,16 @@
                 <div class="binder-peek-card" id="binder-peek-card"></div>
                 <div class="binder-peek-actions">
                     <button type="button" data-peek="back" data-i18n="binder.putBack">Put back</button>
-                    <button type="button" data-peek="deck" class="is-primary" data-i18n="binder.showInDeck">Show in deck</button>
+                    <button type="button" data-peek="deck" class="btn-primary" data-i18n="binder.showInDeck">Show in deck</button>
                 </div>
             </div>
         </section>
+        </main>
+
+        <!-- Short news, such as the collection unlocking its secret booster (toast.js): what shows,
+             and what screen readers read -->
+        <p class="toast" id="toast" aria-hidden="true" hidden></p>
+        <p class="sr-only" id="toast-status" role="status"></p>
 
         <!-- Single ES-module entry point (native browser modules) -->
         <script type="module" src="public/js/main.js"></script>

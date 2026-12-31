@@ -1,4 +1,5 @@
 import { CONFIG } from "../config.js";
+import { Utils } from "./utils.js";
 import { localizeCard, localizeProject, localizeSet, t } from "../i18n.js";
 
 const pad = (n, width) => String(n).padStart(width, "0");
@@ -10,6 +11,15 @@ export function setLabel(index, total, code = "") {
     return code ? `${code} ${number}` : number;
 }
 
+/** `card` with the {years} of its main text counted from the start of the career. */
+function withYears(card) {
+    const row1 = card.body?.row1;
+    if (!row1?.desc?.includes("{years}")) return card;
+    const years = Utils.calculateYearsSince(CONFIG.CAREER_START_DATE);
+    const desc = row1.desc.replace("{years}", years);
+    return { ...card, body: { ...card.body, row1: { ...row1, desc } } };
+}
+
 /**
  * Card data for every card of a set, in the visitor's language; projects are printed in the
  * same shape as `cards`. Each card also carries `setId`, since the deck mixes the cards of
@@ -18,7 +28,7 @@ export function setLabel(index, total, code = "") {
 export function setCards(set) {
     if (set.cards) {
         return set.cards.map((data, index) => ({
-            ...localizeCard(set, data),
+            ...withYears(localizeCard(set, data)),
             setId: set.id,
             setLabel: setLabel(index, set.cards.length, set.code),
         }));
@@ -67,7 +77,7 @@ export function setCards(set) {
                     desc: project.about || "",
                     icon: project.icon,
                 },
-                row2: { title: t("card.tryIt"), links },
+                row2: { title: t(project.demo ? "card.tryIt" : "card.seeCode"), links },
             },
             footer: {
                 text: project.language
@@ -111,6 +121,8 @@ export class CardRenderer {
             // Position first: rendering reads it to decide the image loading priority.
             cardElement.dataset.pos = (index - startIndex + total) % total;
             cardElement.dataset.index = index;
+            // Its picture waits until the card comes near the front (DeckManager.updatePositions).
+            cardElement.deferImage = true;
             cardElement.data = cardData;
             fragment.appendChild(cardElement);
         });

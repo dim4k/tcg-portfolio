@@ -6,9 +6,16 @@ const boosters = (n) => (n === 1 ? "1 booster" : `${n} boosters`);
 // "0 vue", "1 vue", "2 vues": in French, zero takes the singular.
 const seenOf = (seen, total) => `${seen} ${seen > 1 ? "vues" : "vue"} sur ${total}`;
 const cardsSeenOf = (seen, total) => `${seen} ${seen > 1 ? "cartes vues" : "carte vue"} sur ${total}`;
+// In a sentence: the label of a rarity (rarity.*) is made to be read alone.
+const rareCard = (rarity) =>
+    ({ rare: "Carte rare", gold: "Carte dorée", secret: "Carte rare secrète" })[rarity] ?? "Carte";
 
 export const FR = {
     ui: {
+        "meta.title": "Antoine Kim - Engineering Manager",
+        "meta.description":
+            "Antoine Kim, Engineering Manager. Un portfolio interactif en cartes à collectionner : leadership technique, full-stack et DevOps.",
+        signature: "Antoine Kim · Engineering Manager",
         loading: "Chargement",
         cards: ({ n }) => cards(n),
 
@@ -20,7 +27,7 @@ export const FR = {
         "pack.edition": "1re<br />Éd.",
         "pack.rarityCount": ({ n, rarity }) => {
             const s = n > 1 ? "s" : "";
-            const label = { rare: `rare${s}`, gold: "or", secret: `rare${s} secrète${s}` }[rarity] ?? rarity;
+            const label = { rare: `rare${s}`, gold: `dorée${s}`, secret: `rare${s} secrète${s}` }[rarity] ?? rarity;
             return `${n} ${label}`;
         },
         "pack.allCommon": "Que des communes",
@@ -28,6 +35,8 @@ export const FR = {
         "card.demo": "Démo",
         "card.source": "Code",
         "card.tryIt": "Essayer",
+        "card.seeCode": "Voir le code",
+        "card.role": "carte",
         "card.builtWith": "Fait en {language}",
         "card.privateSource": "Code privé",
         "card.years": "{n} ans",
@@ -38,6 +47,11 @@ export const FR = {
         "card.since": "DEPUIS",
         "card.share": "Partager cette carte",
         "share.copied": "Lien copié",
+        "share.failed": "Copie impossible : {value}",
+        "link.notFound": "Cette carte n'existe pas ou n'est pas encore débloquée",
+        "contact.title": "Contact",
+        "contact.copy": "Copier l'adresse email",
+        "contact.copied": "Adresse email copiée",
         "card.showBack": "Voir le dos de la carte",
         "card.showFront": "Voir le recto de la carte",
         "card.new": "Nouveau",
@@ -51,15 +65,19 @@ export const FR = {
         "lobby.lede": "Ouvrez un booster pour découvrir mon travail, mes projets perso et ma vie hors du travail.",
 
         "booster.pick": "Choisissez un booster",
-        "booster.pickSwipe": "Faites défiler, touchez-en un pour le choisir",
+        "booster.pickSwipe": "Touchez un booster pour le choisir",
         "booster.focus": "Tranchez le paquet, dans n'importe quel sens",
+        "booster.tapAgain": "Tranchez le paquet, ou touchez-le encore pour l'ouvrir",
+        "booster.other": "Choisir un autre booster",
+        "booster.dialog": "Ouvrir un booster",
+        "booster.reveal": "Révéler la carte",
         "booster.skipIntro": "Passer l'intro",
         "booster.skip": "Passer",
         "booster.notNow": "Plus tard",
-        "booster.label": ({ name, n }) => `Booster ${name}, ${cards(n)}`,
+        "booster.label": "Booster {name}",
         "booster.tapReveal": "Appuyez pour révéler",
-        "booster.rarityInside": "Carte {rarity} à l'intérieur · appuyez pour la révéler",
-        "booster.rarityShown": "Carte {rarity} !",
+        "booster.rarityInside": ({ rarity }) => `${rareCard(rarity)} à l'intérieur · appuyez pour la révéler`,
+        "booster.rarityShown": ({ rarity }) => `${rareCard(rarity)} !`,
         "booster.new": "Nouveau",
 
         "dock.openOne": "Ouvrir le booster {name}",
@@ -74,11 +92,14 @@ export const FR = {
         "collection.summary": ({ seen, total }) => cardsSeenOf(seen, total),
         "collection.unlockHint": ({ total }) => `Voyez les ${total} cartes pour débloquer un booster secret`,
         "collection.complete": "Collection complète",
+        "collection.nextUnseen": "Voir la prochaine carte à découvrir",
+        "collection.openAll": "Ouvrir tous les boosters",
         "collection.all": "Toutes les cartes",
         "collection.sets": ({ n }) => sets(n),
         "collection.tileSeen": ({ seen, total }) => seenOf(seen, total),
         "collection.tileSealed": ({ n }) => `Scellé · ${cards(n)}`,
-        "collection.tileOpenLabel": "{name}, {seen} cartes vues sur {total} : n'afficher que celles-ci",
+        "collection.tileOpenLabel": ({ name, seen, total }) =>
+            `${name}, ${cardsSeenOf(seen, total)} : n'afficher que ce set`,
         "collection.tileSealedLabel": "{name}, scellé : ouvrir son booster",
         "collection.buttonFiltered": "Collection, seulement {name}",
         "collection.share": "Partager le set {name}",
@@ -118,6 +139,7 @@ export const FR = {
         "hint.throwTouch": "Balayez une carte pour la lancer",
         "hint.flipPointer": "cliquez pour la retourner",
         "hint.flipTouch": "touchez pour la retourner",
+        "hint.keys": "flèches pour naviguer",
     },
 
     sets: {
@@ -172,7 +194,7 @@ export const FR = {
                     body: {
                         row1: {
                             title: "Mon parcours",
-                            desc: "Quinze ans à écrire du code sur toute la stack, puis à diriger les équipes qui l'écrivent. Toujours dans les pull requests.",
+                            desc: "{years} ans à écrire du code sur toute la stack, puis à diriger les équipes qui l'écrivent. Toujours dans les pull requests.",
                         },
                         row2: {
                             title: "Tout le parcours",
@@ -310,6 +332,7 @@ export const FR = {
                             desc: "Toujours partant pour une recommandation, à donner ou à recevoir.",
                         },
                     },
+                    footer: { text: "Hors du travail" },
                 },
                 nantes: {
                     body: {

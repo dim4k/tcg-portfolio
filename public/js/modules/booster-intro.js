@@ -1,15 +1,17 @@
 import { CONFIG } from "../config.js";
 import { Utils } from "./utils.js";
 import { setCards } from "./card-renderer.js";
-import { BoosterFx } from "./booster-fx.js";
-import { packMarkup, packStyle } from "./booster-pack.js";
+import { BoosterFx, SPARK } from "./booster-fx.js";
+import { packContents, packMarkup, packMini, packStyle } from "./booster-pack.js";
 import { Collection } from "./collection.js";
+import { PageHistory } from "./page-history.js";
 import { setCardVars } from "./interactions.js";
 import { localizeSet, rarityLabel, t } from "../i18n.js";
 
 // A stroke this long (share of the pack width), counted from where it met the pack, cuts it.
 const CUT_LENGTH = 0.5;
-// Pointer travel (px) under which a press on the pack is a tap: it only shows the hint again.
+// Pointer travel (px) under which a press on the pack is a tap: the first one shows the hint
+// again, the second one opens the pack, for who does not find the stroke or cannot draw it.
 const TAP_DISTANCE = 8;
 // The cards start rising once the two halves are on their way.
 const CUT_SETTLE = 140;
@@ -17,6 +19,8 @@ const CUT_SETTLE = 140;
 const PREPARE_DELAY = 650;
 // Flight of the two halves.
 const HALF_FLIGHT = 950;
+// Under reduced motion, they only fade.
+const HALF_FADE = 150;
 // Reveal: the cards rise out of the pack (one after the other from the bottom of the
 // stack), each turn takes two halves, a rare shakes before it turns, a gold's back cracks
 // then bursts into shards, the card turns in the light while its shine sweeps across, then
@@ -140,7 +144,14 @@ export class BoosterIntro {
         this.loader = loader;
         this.booster = loader.querySelector(".booster");
         this.hint = document.getElementById("booster-hint");
+        this.status = document.getElementById("booster-status");
         this.skipBtn = document.getElementById("booster-skip");
+        this.backBtn = document.getElementById("booster-back");
+        this.revealBtn = document.getElementById("booster-reveal");
+        // Under the opaque loader, or behind the veil: out of reach while a booster is open.
+        this.behind = [
+            ...document.querySelectorAll(".signature, .toolbar, .deck-nav, #booster-dock"),
+        ];
         this.dock = document.getElementById("booster-dock");
         this.target = null;
         this.stroke = null;
@@ -161,6 +172,7 @@ export class BoosterIntro {
         this.revealEl.append(this.rays);
         loader.append(this.revealEl);
 
+        this.booster.querySelectorAll(".pack-skeleton").forEach((el) => el.remove());
         this.slots = this.buildPacks();
         this.bindEvents();
         this.updateDock();
@@ -231,9 +243,7 @@ export class BoosterIntro {
             pack.setAttribute("aria-describedby", "booster-hint");
             pack.setAttribute(
                 "aria-label",
-                [t("booster.label", { name, n: setCards(set).length }), tagline]
-                    .filter(Boolean)
-                    .join(", ")
+                [t("booster.label", { name }), tagline, packContents(set)].filter(Boolean).join(", ")
             );
             pack.innerHTML = `${packMarkup(set)}<span class="pack-ghost"></span>`;
 
@@ -241,10 +251,12 @@ export class BoosterIntro {
             const caption = document.createElement("span");
             caption.className = "pack-tagline";
             caption.setAttribute("aria-hidden", "true");
-            caption.textContent = tagline;
+            const inside = document.createElement("small");
+            inside.textContent = packContents(set);
+            caption.append(tagline, inside);
             // Added since the visitor's last visit.
             const ribbon = document.createElement("span");
-            ribbon.className = "new-ribbon";
+            ribbon.className = "tag-new";
             ribbon.setAttribute("aria-hidden", "true");
             ribbon.textContent = t("booster.new");
 
@@ -267,12 +279,16 @@ export class BoosterIntro {
 
     bindEvents() {
         this.onKeydown = (e) => {
-            if (e.key === "Escape") this.skip();
+            if (e.key === "Escape") {
+                // One step back at a time: to the choice of packs first.
+                if (this.canGoBack) this.backToPick();
+                else this.skip();
+            }
             // While revealing, Enter or Space plays the tap; on the skip button they skip.
             else if (
                 this.phase === "reveal" &&
                 (e.key === "Enter" || e.key === " ") &&
-                !e.target.closest?.("button")
+                !e.target.closest?.("button, a")
             ) {
                 e.preventDefault();
                 this.tapReveal();
@@ -286,6 +302,8 @@ export class BoosterIntro {
         this.loader.addEventListener("pointercancel", () => this.onUp());
         this.loader.addEventListener("pointerleave", () => this.untiltAll());
         this.skipBtn.addEventListener("click", () => this.skip());
+        this.backBtn.addEventListener("click", () => this.backToPick());
+        this.revealBtn.addEventListener("click", () => this.tapReveal());
         this.dock.addEventListener("click", () => this.openSealed());
         // The deck dividers and the binder offer the sealed sets too.
         document.addEventListener("open-booster", (e) => this.openSealed(e.detail.id));
@@ -336,14 +354,7 @@ export class BoosterIntro {
             n: sealed.reduce((n, set) => n + setCards(set).length, 0),
         });
         this.dock.querySelector(".booster-dock-packs").replaceChildren(
-            ...sealed.slice(0, DOCK_STACK).map((set) => {
-                const mini = document.createElement("span");
-                mini.className = "pack-mini";
-                mini.dataset.pack = set.id;
-                mini.style.cssText = packStyle(set);
-                mini.innerHTML = packMarkup(set);
-                return mini;
-            })
+            ...sealed.slice(0, DOCK_STACK).map((set) => packMini(set))
         );
     }
 
@@ -372,6 +383,14 @@ export class BoosterIntro {
         this.skipBtn.textContent = t("booster.notNow");
         document.documentElement.dataset.intro = "booster";
         this.loader.classList.add("is-reopen");
+        // Over the deck now, a dialog: Back closes it, like Escape.
+        this.booster.setAttribute("role", "dialog");
+        this.booster.setAttribute("aria-modal", "true");
+        this.booster.setAttribute("aria-label", t("booster.dialog"));
+        this.view = PageHistory.opened(() => {
+            this.view = null;
+            this.skip();
+        });
         this.show(sets);
         return new Promise((resolve) => {
             this.resolve = resolve;
@@ -383,8 +402,14 @@ export class BoosterIntro {
         this.active = true;
         this.cutting = false;
         this.updateDock();
-        // The deck stays still underneath: no arrow keys, wheel or drag reach it.
+        // The deck stays still underneath: no arrow keys, wheel, drag or focus reach it, and the
+        // swirl does not run behind the veil.
         this.deckManager.isAnimating = true;
+        this.deckManager.setCovered(true);
+        this.behind.forEach((el) => (el.inert = true));
+        this.deckManager.deckContainer.inert = true;
+        this._fx?.hold();
+        this.status.textContent = "";
         window.addEventListener("keydown", this.onKeydown);
 
         this.loader.querySelectorAll(".pack-half").forEach((half) => half.remove());
@@ -434,7 +459,29 @@ export class BoosterIntro {
         this.loader.dataset.phase = phase;
         const hint = phase === "pick" && this.isCarousel ? "booster.pickSwipe" : HINTS[phase];
         if (hint) this.hint.textContent = t(hint);
+        this.backBtn.hidden = !this.canGoBack;
+        this.revealBtn.hidden = phase !== "reveal";
         this.placeFloor();
+    }
+
+    /** A pack is picked among several, and still whole: the visitor can pick another. */
+    get canGoBack() {
+        return this.phase === "focus" && !this.cutting && this.choices.length > 1;
+    }
+
+    /** Put the picked pack back among the others. */
+    backToPick() {
+        if (!this.canGoBack) return;
+        const id = this.target;
+        clearTimeout(this.prepareTimer);
+        this.clearCards();
+        this.stroke = null;
+        this.target = null;
+        this.slots.forEach((slot) => slot.classList.remove("is-target"));
+        this.setPhase("pick");
+        if (this.isCarousel) this.turnCarousel(id);
+        this.light(id);
+        this.pack(id).focus({ preventScroll: true });
     }
 
     /** Bring pack `id` to the middle of the carousel: each slot knows how far from it it is. */
@@ -483,6 +530,7 @@ export class BoosterIntro {
             });
         }
         this.untiltAll();
+        this.nudged = false;
         this.pack(id).focus({ preventScroll: true });
         // Once the pack has grown, not while: a cut sooner than that builds them itself.
         clearTimeout(this.prepareTimer);
@@ -510,7 +558,8 @@ export class BoosterIntro {
     /* ---------- The cut ---------- */
 
     onDown(e) {
-        if (e.target.closest(".booster-skip")) return;
+        // A second finger is no stroke; the buttons keep their own click.
+        if (!e.isPrimary || e.target.closest("button:not(.pack), a")) return;
         if (this.phase === "reveal") {
             this.tap = { x: e.clientX, y: e.clientY };
             return;
@@ -534,6 +583,7 @@ export class BoosterIntro {
     }
 
     onMove(e) {
+        if (!e.isPrimary) return;
         const stroke = this.stroke;
         if (!stroke) {
             this.tilt(e);
@@ -557,6 +607,7 @@ export class BoosterIntro {
     }
 
     onUp(e) {
+        if (e && !e.isPrimary) return;
         const swipe = this.swipe;
         this.swipe = null;
         if (swipe && e) {
@@ -577,16 +628,22 @@ export class BoosterIntro {
         const stroke = this.stroke;
         if (!stroke) return;
         this.stroke = null;
-        if (distance(stroke.start, stroke.last) < TAP_DISTANCE) this.nudge();
+        // The browser took the pointer away: not a tap.
+        if (!e || distance(stroke.start, stroke.last) >= TAP_DISTANCE) return;
+        const onPack = inRect(stroke.start, this.pack().getBoundingClientRect());
+        if (this.nudged && onPack) this.autoCut();
+        else this.nudge();
     }
 
-    // A tap instead of a stroke: the hint flashes and the pack wiggles.
+    // A tap instead of a stroke: the hint says what a second one does, and the pack wiggles.
     nudge() {
+        this.nudged = true;
+        this.hint.textContent = t("booster.tapAgain");
         if (this.fx.calm) return;
         this.hint.animate(
             [
                 { transform: "scale(1)" },
-                { transform: "scale(1.08)", color: "#8fe3ff" },
+                { transform: "scale(1.08)", color: SPARK },
                 { transform: "scale(1)" },
             ],
             { duration: 450, easing: "ease-in-out" }
@@ -602,6 +659,7 @@ export class BoosterIntro {
         const a = { x: rect.left - rect.width * 0.1, y: rect.top + rect.height * 0.34 };
         const b = { x: rect.right + rect.width * 0.1, y: rect.top + rect.height * 0.2 };
         this.cutting = true;
+        this.backBtn.hidden = true;
 
         const start = performance.now();
         const step = (now) => {
@@ -617,7 +675,7 @@ export class BoosterIntro {
     async cut(a, b) {
         if (!this.active) return;
         this.cutting = true;
-        window.removeEventListener("keydown", this.onKeydown);
+        this.backBtn.hidden = true;
 
         const pack = this.pack();
         const rect = pack.getBoundingClientRect();
@@ -658,6 +716,13 @@ export class BoosterIntro {
                 .map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`)
                 .join(", ")})`;
             pack.parentElement.append(half);
+            if (this.fx.calm) {
+                half.animate([{ opacity: 1 }, { opacity: 0 }], {
+                    duration: HALF_FADE,
+                    fill: "forwards",
+                });
+                return;
+            }
 
             const fall = window.innerHeight * 0.45 + Math.random() * 90;
             half.animate(
@@ -718,7 +783,9 @@ export class BoosterIntro {
             delete card.dataset.pos;
             const back = document.createElement("div");
             back.className = "reveal-back";
-            back.innerHTML = `<b>${set.code}</b>`;
+            const code = document.createElement("b");
+            code.textContent = set.code;
+            back.append(code);
             el.append(card, back);
             this.revealEl.append(el);
             const rarity = CONFIG.RARITIES[data.rarity] ? data.rarity : null;
@@ -731,6 +798,10 @@ export class BoosterIntro {
         item.shown = true;
         item.card.dataset.pos = "0";
         item.card.playShine();
+        const { header, rarity } = item.card.data;
+        this.status.textContent = [header.name, rarity && rarityLabel(rarity)]
+            .filter(Boolean)
+            .join(", ");
     }
 
     /** The cards of the pack rise out of it, face down, stacked; the first tap is the visitor's. */
@@ -765,7 +836,8 @@ export class BoosterIntro {
         this.loader.classList.remove("is-cut");
         this.skipBtn.textContent = t("booster.skip");
         document.body.classList.add("booster-revealing");
-        window.addEventListener("keydown", this.onKeydown);
+        // The pack that had the focus is gone: on to the button that turns the cards over.
+        this.revealBtn.focus({ preventScroll: true });
         this.fx.burst(this.center.x, this.center.y, [set.booster.highlight, set.booster.color, "#ffffff"], 60, 8);
         this.fx.flash(0.5);
 
@@ -822,9 +894,10 @@ export class BoosterIntro {
                 this.raysOn(true);
             }
         }
-        const label = rarity && rarityLabel(top.rarity);
-        let text = rarity ? t("booster.rarityInside", { rarity: label }) : t("booster.tapReveal");
-        if (top.shown) text = rarity ? t("booster.rarityShown", { rarity: label }) : "";
+        // The key too: French has its own words for a rarity inside a sentence.
+        const vars = rarity && { rarity: top.rarity, label: rarityLabel(top.rarity) };
+        let text = rarity ? t("booster.rarityInside", vars) : t("booster.tapReveal");
+        if (top.shown) text = rarity ? t("booster.rarityShown", vars) : "";
         this.hint.textContent = [text, at].filter(Boolean).join(" · ");
     }
 
@@ -1128,7 +1201,7 @@ export class BoosterIntro {
         }).then(() => {
             item.el.remove();
             this.caught += 1;
-            this.fx.burst(btn.left + btn.width / 2, btn.top + btn.height / 2, ["#8fe3ff", "#ffffff"], 14, 3.5);
+            this.fx.burst(btn.left + btn.width / 2, btn.top + btn.height / 2, [SPARK, "#ffffff"], 14, 3.5);
             document.dispatchEvent(
                 new CustomEvent("collection-catch", { detail: { count: this.caught } })
             );
@@ -1181,8 +1254,12 @@ export class BoosterIntro {
             this.flush();
             return;
         }
-        if (this.cutting) return;
-        window.removeEventListener("keydown", this.onKeydown);
+        // Asked while the halves fly off: the cards go to Collection as soon as they are out.
+        if (this.cutting) {
+            this.skipAsked = true;
+            return;
+        }
+        clearTimeout(this.prepareTimer);
         this.clearCards();
         this.hide();
         // First visit: skipping still deals a deck, the first set's.
@@ -1196,10 +1273,20 @@ export class BoosterIntro {
         this.setPhase("done");
         this.active = false;
         this.reopening = false;
+        this.cutting = false;
+        this._fx?.release();
+        this.behind.forEach((el) => (el.inert = false));
+        this.deckManager.deckContainer.inert = this.deckManager.isBinderOpen;
+        ["role", "aria-modal", "aria-label"].forEach((name) => this.booster.removeAttribute(name));
+        if (this.view) PageHistory.closed(this.view);
+        this.view = null;
         this.loader.classList.remove("is-reopen");
         this.skipBtn.textContent = t("booster.skipIntro");
         this.deckManager.isAnimating = false;
         this.updateDock();
+        // What had the focus is hidden: the deck's own control takes it, arrow keys at once.
+        const scrub = document.getElementById("deck-scrub");
+        (scrub.hidden ? document.getElementById("deck-next") : scrub).focus({ preventScroll: true });
         this.resolve?.();
         this.resolve = null;
     }
@@ -1209,11 +1296,15 @@ export class BoosterIntro {
     // Mouse only: the hovered pack leans towards the pointer and the light follows it.
     tilt(e) {
         if (!this.active || this.cutting || e.pointerType !== "mouse") return;
+        // Under reduced motion the pack stays flat; the spotlight still follows.
+        const calm = this.fx.calm;
         const pack = e.target.closest?.(".pack:not(.pack-half, .pack-copy)");
         this.untiltAll(pack);
         if (!pack) return;
         // While picking, the spotlight turns to the pack under the mouse.
         if (this.phase === "pick") this.light(pack.closest(".pack-slot").dataset.pack);
+
+        if (calm) return;
 
         const rect = pack.getBoundingClientRect();
         const nx = Utils.clamp(((e.clientX - rect.left) / rect.width) * 2 - 1, -1, 1);

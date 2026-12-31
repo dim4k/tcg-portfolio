@@ -300,6 +300,13 @@ export class SwirlBackground {
         this.sync();
     }
 
+    /** Stop on the last image, still on show: something see-through is over it. */
+    freeze() {
+        this.wanted = false;
+        this.canvas.classList.remove("is-paused");
+        this.sync();
+    }
+
     disable() {
         this.wanted = false;
         // display:none drops the composited layer entirely, unlike clearing the pixels.

@@ -8,6 +8,8 @@ function rgb(hex) {
     return [n >> 16, (n >> 8) & 255, n & 255];
 }
 
+const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 /**
  * Colours of a set's pack as inline custom properties, read by the pack styles in index.html.
  * The set name is printed in the highlight colour on a dark wrapper, in white on a bright one.
@@ -35,7 +37,7 @@ function nameSize(name) {
 }
 
 /** What the pack promises, from the rarities of its cards: "1 gold + 2 rares". */
-function rarityLine(cards) {
+function rarityLine(cards, separator = " + ") {
     const parts = Object.keys(CONFIG.RARITIES)
         .map((key) => {
             const n = cards.filter((card) => card.rarity === key).length;
@@ -43,7 +45,23 @@ function rarityLine(cards) {
         })
         .filter(Boolean)
         .reverse();
-    return parts.length ? parts.join(" + ") : t("pack.allCommon");
+    return parts.length ? parts.join(separator) : t("pack.allCommon");
+}
+
+/** What is inside, in words: "7 cards, 1 gold, 2 rares". */
+export function packContents(set) {
+    const cards = setCards(set);
+    return `${t("cards", { n: cards.length })}, ${rarityLine(cards, ", ")}`;
+}
+
+/** A tiny pack, for the dock, the toolbar and the collection drawer. */
+export function packMini(set) {
+    const mini = document.createElement("span");
+    mini.className = "pack-mini";
+    mini.dataset.pack = set.id;
+    mini.style.cssText = packStyle(set);
+    mini.innerHTML = packMarkup(set);
+    return mini;
 }
 
 /** Inside of a pack (wrapper strip and printed body), for any set of CONFIG.SETS. */
@@ -56,10 +74,10 @@ export function packMarkup(set) {
         <span class="pack-strip"></span>
         <span class="pack-body">
             <span class="pack-art">
-                <span class="pack-code">${set.code}</span>
+                <span class="pack-code">${esc(set.code)}</span>
                 <span class="pack-band"></span>
                 <span class="pack-head"><span>TCG Portfolio</span><span>${t("pack.series", { n: series })}</span></span>
-                <span class="pack-name" style="font-size: ${nameSize(name)}cqw">${name.split(" ").join("<br />")}</span>
+                <span class="pack-name" style="font-size: ${nameSize(name)}cqw">${name.split(" ").map(esc).join("<br />")}</span>
                 <span class="pack-foot">
                     <span class="pack-stamp">${t("pack.edition")}</span>
                     <span class="pack-info">${t("cards", { n: count })}<br />${rarityLine(cards)}</span>

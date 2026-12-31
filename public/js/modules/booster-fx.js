@@ -7,12 +7,14 @@ const SLASH_LIFE = 380;
 const TRAIL_SLICES = 4;
 const GRAVITY = 0.22;
 const DRAG = 0.985;
+// The light of the cut and of the cards caught (--spark in base.css).
+export const SPARK = "#8fe3ff";
 
 /**
  * Short-lived effects of the booster intro, drawn over everything in viewport coordinates:
  * sparks and confetti, the light trail of the cut, a white flash and a shockwave. The canvas
- * only runs a frame loop while something is on it, and everything is skipped under reduced
- * motion.
+ * only runs a frame loop while something is on it, only holds its pixels while a booster is
+ * open (release), and everything is skipped under reduced motion.
  */
 export class BoosterFx {
     constructor() {
@@ -30,8 +32,11 @@ export class BoosterFx {
         this.raf = 0;
         this.boundFrame = () => this.frame();
 
-        this.resize();
-        window.addEventListener("resize", () => this.resize(), { passive: true });
+        this.canvas.width = this.canvas.height = 0;
+        // Empty, it has nothing to resize: the next effect sizes it.
+        window.addEventListener("resize", () => this.canvas.width && this.resize(), {
+            passive: true,
+        });
     }
 
     get calm() {
@@ -45,7 +50,26 @@ export class BoosterFx {
         this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
+    /**
+     * The booster is over: once the last sparks are out, the canvas lets go of its pixels (as
+     * many as the screen has, up to four times its CSS size).
+     */
+    release() {
+        this.releasing = true;
+        if (!this.raf) this.empty();
+    }
+
+    /** A booster opens again: the canvas is kept from now on. */
+    hold() {
+        this.releasing = false;
+    }
+
+    empty() {
+        this.canvas.width = this.canvas.height = 0;
+    }
+
     kick() {
+        if (!this.canvas.width) this.resize();
         if (!this.raf) this.raf = requestAnimationFrame(this.boundFrame);
     }
 
@@ -74,12 +98,14 @@ export class BoosterFx {
 
     /** One more point of the light that follows the pointer while it cuts. */
     trace(x, y) {
+        if (this.calm) return;
         this.trail.push({ x, y, t: performance.now() });
         this.kick();
     }
 
     /** The bright line left by a finished cut, from a to b. */
     slash(a, b) {
+        if (this.calm) return;
         this.slashes.push({ a, b, t: performance.now() });
         this.kick();
     }
@@ -166,7 +192,7 @@ export class BoosterFx {
         while (this.trail.length && now - this.trail[0].t > TRAIL_LIFE) this.trail.shift();
         const trail = this.trail;
         ctx.strokeStyle = "#fff";
-        ctx.shadowColor = "#8fe3ff";
+        ctx.shadowColor = SPARK;
         // The glow blurs once per stroke: it is drawn a slice of the trail's age at a time,
         // then the core over it, thinning and fading segment by segment, without a blur.
         ctx.shadowBlur = 14;
@@ -218,5 +244,6 @@ export class BoosterFx {
         ctx.globalCompositeOperation = "source-over";
 
         if (this.sparks.length || this.trail.length || this.slashes.length) this.kick();
+        else if (this.releasing) this.empty();
     }
 }

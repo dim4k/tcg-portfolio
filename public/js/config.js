@@ -1,6 +1,7 @@
 // Global Configuration
 export const CONFIG = {
-    BIRTH_DATE: "1988-05-01",
+    // The year alone: only the age shows, which changes on January 1st.
+    BIRTH_DATE: "1988-01-01",
     CAREER_START_DATE: "2011-05-01",
     // Absolute origin, used for the share preview. Keep in sync with the og:* tags in index.html.
     SITE_URL: "https://antoine.kim/",
@@ -44,6 +45,8 @@ export const CONFIG = {
     BOOSTER_KEY: "tcg-booster-opened",
     SEEN_KEY: "tcg-seen",
     KNOWN_KEY: "tcg-known-sets",
+    // Set once the visitor has thrown or flipped a card: the gesture hint is not needed again.
+    HINT_KEY: "tcg-gesture-hint",
     // A card counts as seen once it stays this long (ms) in front of the deck, is flipped, or is
     // taken out of its binder pocket: leafing through with the scrubber does not count. Until
     // then it wears a "new" badge.
@@ -154,7 +157,8 @@ export const CONFIG = {
                     footer: {
                         text: "Status: Open to offers",
                     },
-                    // Optional verso, shown when the card is flipped.
+                    // Optional verso, shown when the card is flipped. A line can be a link:
+                    // `href` for an address, `slug` for a card of the site.
                     back: {
                         title: "Quick Facts",
                         items: [
@@ -163,7 +167,11 @@ export const CONFIG = {
                             { label: "Based in", text: "Nantes, France" },
                             { label: "Speaks", text: "French, English" },
                             { label: "Status", text: "Open to offers" },
-                            { label: "Contact", text: "contact@antoine.kim" },
+                            {
+                                label: "Contact",
+                                text: "contact@antoine.kim",
+                                href: "mailto:contact@antoine.kim",
+                            },
                         ],
                     },
                 },
@@ -213,13 +221,14 @@ export const CONFIG = {
                         stage: "Career",
                         name: "Experience",
                         hpLabel: "ROLES",
-                        hpValue: "5",
+                        hpValue: "6",
                     },
                     image: "public/img/experience.jpg",
                     body: {
                         row1: {
                             title: "How I Got Here",
-                            desc: "Fifteen years writing code across the stack, then leading the teams doing it. Still in the pull requests.",
+                            // {years}: since CAREER_START_DATE (card-renderer.js).
+                            desc: "{years} years writing code across the stack, then leading the teams doing it. Still in the pull requests.",
                             icon: "layer-group",
                         },
                         row2: {
@@ -275,13 +284,13 @@ export const CONFIG = {
                     back: {
                         title: "After Hours",
                         items: [
-                            { label: "Map2Poster", text: "Any city as a print-ready poster" },
-                            { label: "Kimpay", text: "Group expenses, to the cent" },
-                            { label: "MixEra", text: "A music quiz: guess the year" },
-                            { label: "Naolib", text: "Nantes transit in Home Assistant" },
-                            { label: "EzLoc", text: "Holiday rental site with its own CMS" },
-                            { label: "Cookim", text: "Recipes, meal plans, shopping lists" },
-                            { label: "TCG Portfolio", text: "The site you are on" },
+                            { label: "Map2Poster", text: "Any city as a print-ready poster", slug: "map2poster" },
+                            { label: "Kimpay", text: "Group expenses, to the cent", slug: "kimpay" },
+                            { label: "MixEra", text: "A music quiz: guess the year", slug: "mixera" },
+                            { label: "Naolib", text: "Nantes transit in Home Assistant", slug: "naolib" },
+                            { label: "EzLoc", text: "Holiday rental site with its own CMS", slug: "ezloc" },
+                            { label: "Cookim", text: "Recipes, meal plans, shopping lists", slug: "cookim" },
+                            { label: "TCG Portfolio", text: "The site you are on", slug: "tcg-portfolio" },
                         ],
                     },
                 },
@@ -425,7 +434,7 @@ export const CONFIG = {
                     desc: "The site you are on",
                     about: "Boosters, holo foil and card physics in vanilla JS, without a build step.",
                     language: "JavaScript",
-                    demo: "https://antoine.kim/",
+                    // No demo: this is it.
                     source: "https://github.com/dim4k/tcg-portfolio",
                     brand: "#7c3aed",
                 },
@@ -581,8 +590,16 @@ export const CONFIG = {
                     back: {
                         title: "Next Move",
                         items: [
-                            { label: "Email", text: "contact@antoine.kim" },
-                            { label: "LinkedIn", text: "in/antoine-kim" },
+                            {
+                                label: "Email",
+                                text: "contact@antoine.kim",
+                                href: "mailto:contact@antoine.kim",
+                            },
+                            {
+                                label: "LinkedIn",
+                                text: "in/antoine-kim",
+                                href: "https://www.linkedin.com/in/antoine-kim/",
+                            },
                             { label: "Based in", text: "Nantes, France" },
                             { label: "Status", text: "Open to offers" },
                             { label: "Collection", text: "Complete. Well played." },

@@ -95,25 +95,22 @@
 
         <script type="module">
             import { CONFIG } from "../public/js/config.js";
-            import { setLabel } from "../public/js/modules/card-renderer.js";
+            import { setCards } from "../public/js/modules/card-renderer.js";
             import "../public/js/components/tcg-card.js";
 
             // Two cards peeking from behind the profile card, as in the deck.
             const fan = document.getElementById("fan");
-            [CONFIG.CARDS[1], CONFIG.CARDS[2], CONFIG.CARDS[0]].forEach((data) => {
-                const index = CONFIG.CARDS.indexOf(data);
+            const cards = setCards(CONFIG.SETS[0]);
+            [cards[1], cards[2], cards[0]].forEach((data) => {
                 const card = document.createElement("tcg-card");
                 card.dataset.pos = "0";
                 card.data = {
                     ...data,
                     // Image paths in CONFIG are relative to index.html, one level up.
                     image: data.image && `../${data.image}`,
-                    setLabel: setLabel(index, CONFIG.CARDS.length),
                 };
                 // Foil caught by a light from the top left.
-                card.style.setProperty("--mx", "28%");
-                card.style.setProperty("--my", "22%");
-                card.style.setProperty("--glare-opacity", "0.7");
+                card.setLight({ mx: 28, my: 22, glare: 0.7 });
                 fan.appendChild(card);
             });
         </script>

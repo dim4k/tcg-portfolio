@@ -60,7 +60,8 @@ svg {
 /* The front card can be grabbed and thrown (see card-drag.js). */
 :host([data-pos="0"]) {
     cursor: grab;
-    touch-action: none;
+    /* One finger is the card's; two still zoom the page. */
+    touch-action: pinch-zoom;
 }
 
 :host(.is-dragging) {
@@ -208,12 +209,13 @@ svg {
     font-weight: bold;
     color: #aaa;
     text-transform: uppercase;
-    margin-bottom: -4px;
+    margin-bottom: 1px;
     letter-spacing: 1px;
 }
 
 .card-name,
 .back-title {
+    margin: 0;
     font-family: "Poppins", sans-serif;
     font-weight: 700;
     font-size: 26px;
@@ -229,7 +231,7 @@ svg {
     font-family: "Poppins", sans-serif;
     font-weight: 700;
     font-size: 22px;
-    color: #ff4444;
+    color: #fff;
     display: flex;
     align-items: center;
     gap: 4px;
@@ -267,8 +269,8 @@ svg {
     z-index: 1;
     padding: 7px 13px;
     border-radius: 99px;
-    background: #ffcf6b;
-    color: #24170a;
+    background: var(--accent-ui, #ffcf6b);
+    color: var(--on-accent-ui, #24170a);
     font: 700 13px/1 "Poppins", sans-serif;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -473,8 +475,9 @@ picture {
 
 .action-btn:hover {
     background: white;
-    color: var(--brand, black);
-    border-color: white;
+    /* The brand's hue, dark enough to be read on white whatever the brand. */
+    color: color-mix(in srgb, var(--brand, #000) 25%, #000);
+    border-color: var(--brand, white);
     transform: translateY(-3px) scale(1.05);
     text-shadow: none;
     box-shadow: 0 1px 10px var(--glass-60);
@@ -499,7 +502,7 @@ picture {
 
 .copy-btn.copied {
     background: white;
-    color: #1e8e3e;
+    color: #17692e;
     border-color: white;
     text-shadow: none;
 }
@@ -631,7 +634,21 @@ picture {
     background: rgba(0, 0, 0, 0.6);
     border: 1px solid var(--glass-20);
     border-radius: 8px;
-    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--glass-30) transparent;
+    touch-action: pinch-zoom;
+}
+
+/* More lines than fit (tcg-card.js): a finger scrolls it up and down, and still throws the card
+   sideways. From the top, or space-evenly would push the first lines out of reach. */
+.back-list[data-scrolls] {
+    justify-content: flex-start;
+    touch-action: pan-y pinch-zoom;
+}
+
+.back-list:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
 }
 
 .back-item {
@@ -658,6 +675,27 @@ picture {
     font-size: 15px;
     line-height: 1.35;
     color: #eee;
+}
+
+/* A line that leads somewhere: an address, or another card. */
+.back-item a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--accent, #aaa);
+    text-underline-offset: 3px;
+    /* Taller to the finger than its line. */
+    padding-block: 6px;
+}
+
+.back-item a:hover {
+    color: #fff;
+    text-decoration-color: currentColor;
+}
+
+.back-item a:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+    border-radius: 3px;
 }
 
 /* Themes: only the four colours change, the rules that consume them live above.
@@ -860,8 +898,25 @@ picture {
 :host([thumbnail]) .holographic-grid,
 :host([thumbnail]) .glare,
 :host([thumbnail]) .flip-btn,
-:host([thumbnail]) .share-btn {
+:host([thumbnail]) .share-btn,
+:host([thumbnail]) .texture-overlay,
+:host([thumbnail]) .face.back {
     display: none;
+}
+
+/* It never turns over: no 3D, nor a layer for each of its faces. */
+:host([thumbnail]),
+:host([thumbnail]) .flipper {
+    transform-style: flat;
+}
+
+:host([thumbnail]) .flipper {
+    transform: none;
+}
+
+:host([thumbnail]) .face {
+    -webkit-backface-visibility: visible;
+    backface-visibility: visible;
 }
 
 /* Mobile Responsive. Keep 600 in sync with CONFIG.MOBILE_BREAKPOINT and responsive.css. */
@@ -917,6 +972,26 @@ picture {
 
     .card-hp {
         font-size: 19px;
+    }
+
+    /* Two buttons side by side under a thumb: bigger, and reaching past their edge. */
+    .card-footer {
+        min-height: 40px;
+    }
+
+    .flip-btn,
+    .share-btn {
+        position: relative;
+        width: 30px;
+        height: 30px;
+        font-size: 12px;
+    }
+
+    .flip-btn::after,
+    .share-btn::after {
+        content: "";
+        position: absolute;
+        inset: -6px -4px;
     }
 
     .stage-label {
@@ -981,14 +1056,6 @@ picture {
 
     .card-footer {
         font-size: 10px;
-        min-height: 40px;
-    }
-
-    .flip-btn,
-    .share-btn {
-        width: 30px;
-        height: 30px;
-        font-size: 12px;
     }
 
     .back-item {
@@ -1029,6 +1096,18 @@ picture {
 /* Rare, gold and secret cards drop the common foil for their own. */
 :host([rarity]) .holo-overlay {
     display: none;
+}
+
+/* The header sits on the finish itself, bright and moving: on a gold or a rare card, and on one
+   in a brand's colours, it gets the dark backing of the body and the footer. */
+:host(:is([rarity="gold"], [rarity="rare"], [branded])) :is(.card-header, .back-header) {
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.6);
+}
+
+:host(:is([rarity="gold"], [rarity="rare"], [branded])) .stage-label {
+    color: #fff;
 }
 
 /* Rare: rainbow foil over the whole card, its bands sliding with the light. */
@@ -1230,9 +1309,20 @@ picture {
     background: radial-gradient(closest-side, #fff8dc, rgba(255, 220, 140, 0) 70%);
     clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
     scale: 0;
+}
+
+/* On the front card only: those behind are dark, their stars would be work for nothing. */
+:host([data-pos="0"]) .twinkles i {
     /* Six frames per keyframe interval, about 20 a second while a star flashes: every frame
        recomposites the whole card. */
-    animation: twinkle 3s steps(6) infinite;
+    animation-name: twinkle;
+    animation-timing-function: steps(6);
+    animation-iteration-count: infinite;
+}
+
+/* Each to its own beat. */
+.twinkles i {
+    animation-duration: 3s;
 }
 
 .twinkles i:nth-child(1) { left: 18%; top: 12%; animation-delay: -0.2s; }

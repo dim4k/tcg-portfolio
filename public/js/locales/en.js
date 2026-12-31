@@ -7,6 +7,10 @@ const cardsSeenOf = (seen, total) => `${seen} of ${total} cards seen`;
 
 export const EN = {
     ui: {
+        "meta.title": "Antoine Kim - Engineering Manager",
+        "meta.description":
+            "Antoine Kim — Engineering Manager. An interactive trading-card style portfolio showcasing technical leadership, full-stack and DevOps expertise.",
+        signature: "Antoine Kim · Engineering Manager",
         loading: "Loading",
         cards: ({ n }) => cards(n),
 
@@ -25,6 +29,8 @@ export const EN = {
         "card.demo": "Live demo",
         "card.source": "Source",
         "card.tryIt": "Try It",
+        "card.seeCode": "See the Code",
+        "card.role": "card",
         "card.builtWith": "Built with {language}",
         "card.privateSource": "Private source",
         "card.years": "{n}Y",
@@ -35,6 +41,11 @@ export const EN = {
         "card.since": "SINCE",
         "card.share": "Share this card",
         "share.copied": "Link copied",
+        "share.failed": "Couldn't copy: {value}",
+        "link.notFound": "This card doesn't exist, or isn't unlocked yet",
+        "contact.title": "Contact",
+        "contact.copy": "Copy the email address",
+        "contact.copied": "Email address copied",
         "card.showBack": "Show the back of the card",
         "card.showFront": "Show the front of the card",
         "card.new": "New",
@@ -50,13 +61,17 @@ export const EN = {
         "booster.pick": "Pick a booster",
         "booster.pickSwipe": "Swipe through, tap one to pick it",
         "booster.focus": "Slice the pack, any direction",
+        "booster.tapAgain": "Slice the pack, or tap it again to open it",
+        "booster.other": "Pick another booster",
+        "booster.dialog": "Open a booster",
+        "booster.reveal": "Reveal the card",
         "booster.skipIntro": "Skip intro",
         "booster.skip": "Skip",
         "booster.notNow": "Not now",
-        "booster.label": ({ name, n }) => `${name} booster, ${cards(n)}`,
+        "booster.label": "{name} booster",
         "booster.tapReveal": "Tap to reveal",
-        "booster.rarityInside": "{rarity} inside · tap to reveal",
-        "booster.rarityShown": "{rarity}!",
+        "booster.rarityInside": "{label} inside · tap to reveal",
+        "booster.rarityShown": "{label}!",
         "booster.new": "New",
 
         "dock.openOne": "Open the {name} booster",
@@ -71,6 +86,8 @@ export const EN = {
         "collection.summary": ({ seen, total }) => cardsSeenOf(seen, total),
         "collection.unlockHint": ({ total }) => `See all ${total} cards to unlock a secret booster`,
         "collection.complete": "Collection complete",
+        "collection.nextUnseen": "Show the next card to see",
+        "collection.openAll": "Open every booster",
         "collection.all": "All cards",
         "collection.sets": ({ n }) => sets(n),
         "collection.tileSeen": ({ seen, total }) => seenOf(seen, total),
@@ -115,5 +132,6 @@ export const EN = {
         "hint.throwTouch": "Swipe a card to throw it",
         "hint.flipPointer": "click to flip it",
         "hint.flipTouch": "tap to flip it",
+        "hint.keys": "arrow keys to browse",
     },
 };

@@ -101,7 +101,7 @@
     position: absolute;
     inset: 0;
     perspective: 2200px;
-    touch-action: none;
+    touch-action: pinch-zoom;
     user-select: none;
     -webkit-user-select: none;
 }
@@ -179,6 +179,12 @@
     border-radius: 6px 14px 14px 6px;
     background: linear-gradient(160deg, #23252f, #15161d);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+/* Nothing inside a page reads how far it has turned: inherited, every element of every card on
+   it would restyle on each frame of the turn. */
+.binder-page > * {
+    --flip: 0;
 }
 
 .leaf-face.back .binder-page {
@@ -273,10 +279,10 @@
 
 .cover-eyebrow {
     position: relative;
-    font: 600 3cqw/1 ui-monospace, Consolas, monospace;
+    font: 600 max(11px, 3cqw) / 1 ui-monospace, Consolas, monospace;
     letter-spacing: 0.3em;
     text-transform: uppercase;
-    color: #ffcf6b;
+    color: var(--accent-ui);
 }
 
 /* Pressed into the leather. */
@@ -293,8 +299,8 @@
     padding: 1.6cqw 3cqw;
     border: 0.3cqw solid rgba(255, 236, 200, 0.22);
     border-radius: 1cqw;
-    font: 600 2.8cqw/1 ui-monospace, Consolas, monospace;
-    color: rgba(255, 255, 255, 0.6);
+    font: 600 max(11px, 2.8cqw) / 1.3 ui-monospace, Consolas, monospace;
+    color: var(--text-muted);
 }
 
 .binder-page.is-verso {
@@ -324,7 +330,7 @@
 
 .divider-series {
     position: relative;
-    font: 600 3cqw/1 ui-monospace, Consolas, monospace;
+    font: 600 max(11px, 3cqw) / 1 ui-monospace, Consolas, monospace;
     letter-spacing: 0.16em;
     text-transform: uppercase;
     color: rgba(255, 255, 255, 0.75);
@@ -345,19 +351,16 @@
     align-items: center;
     justify-content: space-between;
     gap: 3cqw;
-    font: 600 3.2cqw/1.3 ui-monospace, Consolas, monospace;
+    font: 600 max(12px, 3.2cqw) / 1.3 ui-monospace, Consolas, monospace;
     letter-spacing: 0.03em;
     color: rgba(255, 255, 255, 0.85);
 }
 
 .divider-open {
-    padding: 2.6cqw 4cqw;
-    border: 0;
-    border-radius: 3cqw;
-    background: #ffcf6b;
-    color: #24170a;
-    font: 700 3.6cqw/1 "Poppins", sans-serif;
-    cursor: pointer;
+    min-height: 36px;
+    padding: 2.6cqw 4.6cqw;
+    font-size: max(13px, 3.6cqw);
+    line-height: 1;
 }
 
 /* An opened set: the link to it, quieter than the call to open a sealed one. */
@@ -367,10 +370,10 @@
     gap: 2cqw;
     padding: 2.4cqw 3.6cqw;
     border: 0.3cqw solid color-mix(in oklab, var(--set-highlight) 60%, transparent);
-    border-radius: 3cqw;
+    border-radius: 99px;
     background: rgba(0, 0, 0, 0.25);
     color: var(--set-highlight);
-    font: 700 3.4cqw/1 "Poppins", sans-serif;
+    font: 700 max(12px, 3.4cqw) / 1 "Poppins", sans-serif;
     cursor: pointer;
 }
 
@@ -380,20 +383,31 @@
 
 .sheet-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
+    gap: 2cqw;
 }
 
 .sheet-head h2 {
     margin: 0;
-    font: 700 4.2cqw/1 "Poppins", sans-serif;
+    font: 700 max(13px, 4.2cqw) / 1 "Poppins", sans-serif;
+}
+
+/* On a sheet of a set still sealed (binder-view.js). Out of the flow's height: the pockets stay
+   where they are on every other sheet. */
+.sheet-open {
+    margin-block: -8px;
+    margin-left: auto;
+    padding: 6px 12px;
+    font-size: max(11px, 2.8cqw);
+    line-height: 1;
 }
 
 .sheet-head span,
 .sheet-number {
-    font: 600 2.8cqw/1 ui-monospace, Consolas, monospace;
+    font: 600 max(11px, 2.8cqw) / 1 ui-monospace, Consolas, monospace;
     letter-spacing: 0.1em;
-    color: rgba(255, 255, 255, 0.45);
+    color: var(--text-faint);
 }
 
 .sheet-number {
@@ -423,12 +437,14 @@
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
-button.pocket {
+button.pocket,
+.pocket.is-mystery {
     cursor: pointer;
 }
 
 button.pocket:focus-visible,
 .divider-open:focus-visible,
+.sheet-open:focus-visible,
 .divider-share:focus-visible {
     outline: 2px solid #fff;
     outline-offset: 3px;
@@ -470,19 +486,12 @@ button.pocket:focus-visible,
 }
 
 .pocket-new {
-    position: absolute;
     top: 5%;
     right: 5%;
-    z-index: 2;
-    padding: 0.8cqw 1.6cqw;
-    border-radius: 99px;
-    background: #ffcf6b;
-    color: #24170a;
     /* cqw of the page: the pocket is about a quarter of its width. */
-    font: 700 2.1cqw/1 "Poppins", sans-serif;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    pointer-events: none;
+    padding: 0.8cqw 1.6cqw;
+    font-size: max(10px, 2.1cqw);
+    box-shadow: none;
 }
 
 /* A card of a sealed set: something waits in the pocket. */
@@ -707,7 +716,7 @@ button.pocket:focus-visible,
     background: var(--glass-20);
 }
 
-.binder-nav span {
+.binder-nav > span {
     padding: 0 10px;
     font: 600 13px/1 ui-monospace, Consolas, monospace;
     color: rgba(255, 255, 255, 0.85);
@@ -754,7 +763,7 @@ button.pocket:focus-visible,
     height: var(--card-height);
 }
 
-.binder-peek-card tcg-card[has-back] {
+.binder-peek-card tcg-card {
     cursor: pointer;
 }
 
@@ -782,13 +791,14 @@ button.pocket:focus-visible,
     background: var(--glass-20);
 }
 
-.binder-peek-actions .is-primary {
+.binder-peek-actions .btn-primary {
     border-color: transparent;
-    background: #ffcf6b;
-    color: #24170a;
+    background: var(--accent-ui);
+    color: var(--on-accent-ui);
+    font-weight: 700;
 }
 
-.binder-peek-actions .is-primary:hover {
+.binder-peek-actions .btn-primary:hover {
     background: #ffd98a;
 }
 

@@ -1,6 +1,6 @@
 import { CONFIG } from "../config.js";
 import { setCards } from "./card-renderer.js";
-import { packMarkup, packStyle } from "./booster-pack.js";
+import { packMini } from "./booster-pack.js";
 import { Collection } from "./collection.js";
 import { icon } from "./icons.js";
 import { localizeSet, t } from "../i18n.js";
@@ -22,6 +22,8 @@ export class CollectionDrawer {
         this.tiles = document.getElementById("collection-tiles");
         this.summary = document.getElementById("collection-summary");
         this.goal = document.getElementById("collection-goal");
+        this.nextBtn = document.getElementById("collection-next");
+        this.openAllBtn = document.getElementById("collection-open-all");
 
         this.button.addEventListener("click", () => this.open());
         this.dialog
@@ -45,6 +47,10 @@ export class CollectionDrawer {
             const tile = e.target.closest(".collection-tile");
             if (tile) this.pick(tile);
         });
+        this.nextBtn.addEventListener("click", () => this.showNext());
+        this.openAllBtn.addEventListener("click", () => this.openAll());
+        // The deck stays still under the drawer, its background too.
+        this.dialog.addEventListener("close", () => this.deckManager.setDrawerOpen(false));
         this.bindReset();
         document.addEventListener("deck-cards-change", () => this.syncButton());
         document.addEventListener("collection-catch", (e) => this.catchCard(e.detail.count));
@@ -78,7 +84,34 @@ export class CollectionDrawer {
         if (this.deckManager.isAnimating) return;
         this.render();
         this.dialog.showModal();
+        this.deckManager.setDrawerOpen(true);
         this.tiles.querySelector('[aria-current="true"]')?.focus();
+    }
+
+    /** On to the first card not seen yet, or to the booster it is sealed in. */
+    showNext() {
+        const next = Collection.nextUnseen();
+        this.dialog.close();
+        if (!next) return;
+        if (this.deckManager.has(next.set)) {
+            this.deckManager.showCard(next.set, next.index);
+        } else {
+            document.dispatchEvent(
+                new CustomEvent("open-booster", { detail: { id: next.set.id } })
+            );
+        }
+    }
+
+    /** The regular sets still sealed; the secret one keeps its own opening. */
+    sealedSets() {
+        return Collection.sets().filter((set) => !set.secret && !this.deckManager.has(set));
+    }
+
+    /** Every booster at once, for a visitor in a hurry: the cards are still to be seen. */
+    openAll() {
+        const sets = this.sealedSets();
+        this.dialog.close();
+        if (sets.length) this.deckManager.addSets(sets);
     }
 
     pick(tile) {
@@ -132,6 +165,8 @@ export class CollectionDrawer {
             ? t("collection.complete")
             : t("collection.unlockHint", { total: progress.total });
         this.goal.classList.toggle("is-done", complete);
+        this.nextBtn.hidden = complete;
+        this.openAllBtn.hidden = this.sealedSets().length < 2;
 
         const all = document.createElement("button");
         all.type = "button";
@@ -162,10 +197,10 @@ export class CollectionDrawer {
                 tile.classList.add("is-sealed");
             }
             tile.innerHTML = `
-                <span class="pack-mini" data-pack="${set.id}" style="${packStyle(set)}">${packMarkup(set)}</span>
                 <b></b>
                 <span class="collection-bar"><i style="width: ${open ? (seen / count) * 100 : 0}%"></i></span>
                 <small></small>`;
+            tile.prepend(packMini(set));
             tile.querySelector("b").textContent = name;
             tile.querySelector("small").textContent = open
                 ? t("collection.tileSeen", { seen, total: count })
@@ -173,7 +208,7 @@ export class CollectionDrawer {
             // Added since the last visit.
             if (!open && Collection.isNew(set)) {
                 const ribbon = document.createElement("span");
-                ribbon.className = "new-ribbon";
+                ribbon.className = "tag-new";
                 ribbon.textContent = t("booster.new");
                 tile.append(ribbon);
             }

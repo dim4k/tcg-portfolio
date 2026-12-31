@@ -52,10 +52,15 @@ export const Collection = {
         try {
             localStorage.removeItem(CONFIG.BOOSTER_KEY);
             localStorage.removeItem(CONFIG.SEEN_KEY);
+            localStorage.removeItem(CONFIG.HINT_KEY);
         } catch {
             // Storage blocked: the reload alone starts over.
         }
-        window.location.replace(window.location.pathname + window.location.search);
+        // From the whole address: a path starting with "//" alone would name another site.
+        const url = new URL(window.location.href);
+        url.hash = "";
+        if (url.href === window.location.href) window.location.reload();
+        else window.location.replace(url.href);
     },
 
     /* ---------- Sets on offer ---------- */
@@ -86,6 +91,15 @@ export const Collection = {
     /** How many cards of `set` have been seen. */
     seenIn(set) {
         return setCards(set).filter((card) => seen.has(card.slug)).length;
+    },
+
+    /** The first card of the regular sets not seen yet: its set and its index in it, or null. */
+    nextUnseen() {
+        for (const set of CONFIG.SETS.filter((s) => !s.secret)) {
+            const index = setCards(set).findIndex((card) => !seen.has(card.slug));
+            if (index >= 0) return { set, index };
+        }
+        return null;
     },
 
     /** Cards of the regular sets seen, and how many there are. */

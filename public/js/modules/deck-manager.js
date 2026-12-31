@@ -4,11 +4,20 @@ import { SwirlBackground } from "./swirl-background.js";
 import { CardRenderer, setCards } from "./card-renderer.js";
 import { Collection } from "./collection.js";
 
+/** A dark shade of a brand's hue (#rrggbb): 22% of it over near black, as another #rrggbb. */
+function darkShade(brand) {
+    const channels = brand.match(/^#(..)(..)(..)$/);
+    if (!channels) return "";
+    const mix = (hex) => Math.round(parseInt(hex, 16) * 0.22 + 5 * 0.78);
+    return `#${channels.slice(1).map((hex) => mix(hex).toString(16).padStart(2, "0")).join("")}`;
+}
+
 export class DeckManager {
     constructor() {
         this.isAnimating = false;
         this.isDragging = false;
         this.isBinderOpen = false;
+        this.isDrawerOpen = false;
         // The opaque loader is over the page (setCovered): nothing animated under it shows.
         this.isCovered = false;
         // A card taken out of a binder pocket: while set, it follows the pointer and the
@@ -17,6 +26,10 @@ export class DeckManager {
         this.swirlBackground = null;
         this.body = document.body;
         this.cards = [];
+        // The deck is rotating by one card, and the steps asked for meanwhile (+ or -).
+        this.isRotating = false;
+        this.queued = 0;
+        this.themeColor = document.querySelector('meta[name="theme-color"]');
         this.frontCard = null;
         this.hasAnnounced = false;
         this.deckContainer = document.getElementById("deck");
@@ -75,9 +88,14 @@ export class DeckManager {
      * collection again, starting on the first new card.
      */
     addSet(set) {
-        this.collect(set);
+        this.addSets([set]);
+    }
+
+    /** Several boosters at once, dealt in one go: the deck starts on the first card of the first. */
+    addSets(sets) {
+        sets.forEach((set) => this.collect(set));
         this.filter = "all";
-        this.deal({ set, index: 0 });
+        this.deal({ set: sets[0], index: 0 });
     }
 
     /** Narrow the deck to `set`, adding it to the collection if needed (a link to a set). */
@@ -117,6 +135,7 @@ export class DeckManager {
      * "deck-cards-change" before the "deck-change" of the new front card.
      */
     deal(start = null) {
+        this.queued = 0;
         const sets = this.opened.filter(
             (set) => this.filter === "all" || set.id === this.filter
         );
@@ -137,15 +156,28 @@ export class DeckManager {
         this.updatePositions();
     }
 
+    /** The collection drawer is over the deck, which shows through its veil. */
+    setDrawerOpen(open) {
+        this.isDrawerOpen = open;
+        this.syncBackground();
+    }
+
+    /** Fetch the pictures still waiting: the scrubber can jump to any card. */
+    loadImages() {
+        this.cards.forEach((card) => card.loadImage());
+    }
+
     setBinderOpen(open) {
         this.isBinderOpen = open;
+        this.queued = 0;
         this.body.classList.toggle("binder-active", open);
         // The deck stays in the DOM behind the binder; nothing in it may take focus meanwhile.
         this.deckContainer.inert = open;
         this.syncBackground();
     }
 
-    updatePositions() {
+    /** @param {{thrown?: boolean}} [options] thrown: the visitor threw the card before away. */
+    updatePositions({ thrown = false } = {}) {
         this.cards.forEach((card, index) => {
             card.dataset.pos = index;
             card.style.setProperty(
@@ -158,6 +190,8 @@ export class DeckManager {
             // Cards behind are drawn but out of reach: no focus, no screen reader.
             card.inert = index !== 0;
             if (index !== 0) card.flipped = false;
+            // The pictures about to show, either way round.
+            if (index <= CONFIG.MAX_STACK_DEPTH || index === this.cards.length - 1) card.loadImage();
         });
 
         const front = this.cards[0];
@@ -176,6 +210,7 @@ export class DeckManager {
                         index: Number(front.dataset.index),
                         total: this.cards.length,
                         initial,
+                        thrown,
                     },
                 })
             );
@@ -193,15 +228,14 @@ export class DeckManager {
         // Colours live in :root so CSS and JS cannot drift apart.
         const styles = getComputedStyle(document.documentElement);
 
-        if (rarity) {
-            this.body.style.backgroundColor = styles.getPropertyValue(`--bg-${rarity}`).trim();
-        } else if (!theme && brand) {
-            this.body.style.backgroundColor = `color-mix(in srgb, ${brand} 22%, #050505)`;
-        } else {
-            this.body.style.backgroundColor =
-                styles.getPropertyValue(`--bg-${theme}`).trim() ||
-                styles.getPropertyValue("--bg-default").trim();
-        }
+        let color = "";
+        if (rarity) color = styles.getPropertyValue(`--bg-${rarity}`).trim();
+        else if (!theme && brand) color = darkShade(brand);
+        else color = styles.getPropertyValue(`--bg-${theme}`).trim();
+        color ||= styles.getPropertyValue("--bg-default").trim();
+        this.body.style.backgroundColor = color;
+        // The bars of a phone's browser follow the page.
+        if (this.themeColor) this.themeColor.content = color;
 
         // The rarity also lights the room (base.css) and colours the swirl.
         if (rarity) this.body.dataset.rarity = rarity;
@@ -215,13 +249,17 @@ export class DeckManager {
     }
 
     /**
+     * Asked again while the deck is already turning, the step is kept for right after.
      * @param {number} direction 1 sends the front card to the back, -1 brings the back one forward.
+     * @param {{repeat?: boolean}} [options] repeat: from a key held down, which is not kept.
      */
-    rotateCards(direction = 1) {
+    rotateCards(direction = 1, { repeat = false } = {}) {
+        if (this.isRotating && !repeat) this.queued += direction >= 0 ? 1 : -1;
         if (this.isAnimating || this.isBinderOpen || this.isDragging) return;
         if (this.cards.length < 2) return;
 
         this.isAnimating = true;
+        this.isRotating = true;
 
         // Both directions play the same move: the card that has to change ends drops out
         // of the stack, then climbs back in at the other end.
@@ -239,6 +277,20 @@ export class DeckManager {
             else this.cards.unshift(this.cards.pop());
             this.updatePositions();
         });
+    }
+
+    /** The steps asked for during a rotation: one is played, several are a jump. */
+    playQueue() {
+        const steps = this.queued;
+        this.queued = 0;
+        if (!steps || this.isBinderOpen || this.isCovered) return;
+        if (Math.abs(steps) === 1) {
+            this.rotateCards(steps);
+            return;
+        }
+        const total = this.cards.length;
+        const at = ((steps % total) + total) % total;
+        this.goTo(Number(this.cards[at].dataset.index), { instant: true });
     }
 
     /**
@@ -292,7 +344,7 @@ export class DeckManager {
             card.classList.remove("thrown");
             card.classList.add("no-transition");
             this.cards.push(this.cards.shift());
-            this.updatePositions();
+            this.updatePositions({ thrown: true });
             void card.offsetWidth;
             card.classList.remove("no-transition");
         });
@@ -315,6 +367,8 @@ export class DeckManager {
 
             setTimeout(() => {
                 this.isAnimating = false;
+                this.isRotating = false;
+                this.playQueue();
             }, CONFIG.ANIMATION_BUFFER);
         };
 
@@ -349,7 +403,8 @@ export class DeckManager {
 
         if (!this.swirlBackground) return;
 
-        if (wanted) this.swirlBackground.enable();
+        if (wanted && this.isDrawerOpen) this.swirlBackground.freeze();
+        else if (wanted) this.swirlBackground.enable();
         else this.swirlBackground.disable();
     }
 }

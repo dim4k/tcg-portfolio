@@ -1,11 +1,12 @@
 import { CONFIG } from "../config.js";
 import { icon } from "./icons.js";
 import { setCards } from "./card-renderer.js";
-import { packMarkup, packStyle } from "./booster-pack.js";
+import { packMini } from "./booster-pack.js";
 import { followPointer, grabFromControl, isThrow, pressedControl } from "./card-drag.js";
 import { resetTilt } from "./interactions.js";
 import { Utils } from "./utils.js";
 import { Collection } from "./collection.js";
+import { PageHistory } from "./page-history.js";
 import { localizeSet, t } from "../i18n.js";
 
 // Natural size a thumbnail is laid out at before being scaled into its pocket.
@@ -66,7 +67,6 @@ export class BinderView {
         this.peekDrag = null;
         this.pages = [];
         this.leaves = [];
-        this.thumbs = new Map();
         this.mode = null;
         // Leaves turned over to the left: the visible page is leaf `turned`.
         this.turned = 0;
@@ -75,7 +75,13 @@ export class BinderView {
         this.settleAt = 0;
         this.stackFrame = null;
         this.isOpen = false;
+        // The pages have to be built again on the next opening; a card seen while the binder is
+        // open moves the counts, once it is closed.
         this.stale = true;
+        this.seenWhileOpen = false;
+        // The binder and the card out of its pocket, for the Back button (page-history.js).
+        this.view = null;
+        this.peekView = null;
 
         this.toggleBtn.addEventListener("click", () =>
             this.isOpen ? this.close() : this.open()
@@ -93,7 +99,8 @@ export class BinderView {
         // Seen cards lose their "new" mark, and seeing them all brings the secret set in. While
         // the binder is open, the pocket taken out updates itself (peek): no rebuild under it.
         document.addEventListener("card-seen", () => {
-            if (!this.isOpen) this.stale = true;
+            if (this.isOpen) this.seenWhileOpen = true;
+            else this.stale = true;
         });
         document.addEventListener("collection-complete", () => {
             this.stale = true;
@@ -123,10 +130,22 @@ export class BinderView {
         this.syncBoosters();
     }
 
-    /** @param {string} [setId] Open on that set's divider page. */
-    open(setId) {
+    /** Where the book is open, for open() to come back to; null when it is closed. */
+    get place() {
+        return this.isOpen ? { turned: this.turned } : null;
+    }
+
+    /**
+     * @param {string|null} [setId] Open on that set's divider page.
+     * @param {{turned: number}} [place] Or where it was (place).
+     */
+    open(setId, place) {
         this.dropPeek();
         this.isOpen = true;
+        this.view ??= PageHistory.opened(() => {
+            this.view = null;
+            this.close();
+        });
         this.root.hidden = false;
         this.deckManager.setBinderOpen(true);
         this.syncToggle();
@@ -135,6 +154,8 @@ export class BinderView {
         if (setId) {
             const at = this.pages.findIndex((p) => p.kind === "divider" && p.set.id === setId);
             if (at >= 0) this.show(this.leafOf(at), false);
+        } else if (Number.isInteger(place?.turned)) {
+            this.show(place.turned, false);
         }
         // Focus the binder itself: the next Tab lands inside the book, and a mouse or touch
         // user does not get a focus ring on something they never aimed at.
@@ -145,8 +166,11 @@ export class BinderView {
         if (!this.isOpen) return;
         this.dropPeek();
         this.isOpen = false;
-        // The counts on the cover and the dividers may have moved with the cards looked at.
-        this.stale = true;
+        if (this.view) PageHistory.closed(this.view);
+        this.view = null;
+        // The counts on the cover and the dividers have moved with the cards looked at.
+        this.stale ||= this.seenWhileOpen;
+        this.seenWhileOpen = false;
         this.root.hidden = true;
         this.deckManager.setBinderOpen(false);
         this.syncToggle();
@@ -166,14 +190,7 @@ export class BinderView {
                 : t("dock.openOne", { name: localizeSet(sealed[0]).name })
         );
         this.boostersBtn.querySelector(".booster-btn-packs").replaceChildren(
-            ...sealed.slice(0, 2).map((set) => {
-                const mini = document.createElement("span");
-                mini.className = "pack-mini";
-                mini.dataset.pack = set.id;
-                mini.style.cssText = packStyle(set);
-                mini.innerHTML = packMarkup(set);
-                return mini;
-            })
+            ...sealed.slice(0, 2).map((set) => packMini(set))
         );
     }
 
@@ -182,8 +199,8 @@ export class BinderView {
             ? CONFIG.VIEW_TOGGLE.binder
             : CONFIG.VIEW_TOGGLE.deck;
         this.toggleBtn.querySelector("svg")?.replaceWith(icon(state.icon));
+        // The label says where it leads: no pressed state on top, which would contradict it.
         this.toggleBtn.querySelector("span").textContent = t(state.label);
-        this.toggleBtn.setAttribute("aria-pressed", String(this.isOpen));
     }
 
     onKeydown(e) {
@@ -230,7 +247,6 @@ export class BinderView {
         this.root.dataset.mode = mode;
 
         this.pages = this.listPages();
-        this.thumbs.clear();
         const faces = this.pages.map((page, at) => this.pageEl(page, at + 1));
         if (mode === "spread") {
             // The verso of the last leaf is never on screen: it gets the back cover, after a
@@ -330,7 +346,7 @@ export class BinderView {
             if (!open) {
                 const btn = document.createElement("button");
                 btn.type = "button";
-                btn.className = "divider-open";
+                btn.className = "divider-open btn-primary";
                 btn.dataset.open = set.id;
                 btn.textContent = t("binder.openBooster");
                 state.append(btn);
@@ -353,6 +369,15 @@ export class BinderView {
         head.innerHTML = "<h2></h2><span></span>";
         head.querySelector("h2").textContent = name;
         head.querySelector("span").textContent = set.code;
+        if (!open) {
+            // The pockets open the booster too, but one button is enough for the keyboard.
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "sheet-open btn-primary";
+            btn.dataset.open = set.id;
+            btn.textContent = t("binder.openBooster");
+            head.querySelector("span").before(btn);
+        }
 
         const grid = document.createElement("div");
         grid.className = "pockets";
@@ -378,6 +403,7 @@ export class BinderView {
             const mystery = document.createElement("div");
             mystery.className = "pocket is-mystery";
             mystery.setAttribute("aria-hidden", "true");
+            mystery.dataset.open = set.id;
             mystery.innerHTML = "<b>?</b>";
             return mystery;
         }
@@ -398,7 +424,7 @@ export class BinderView {
         );
         if (unseen) {
             const mark = document.createElement("span");
-            mark.className = "pocket-new";
+            mark.className = "tag-new pocket-new";
             mark.setAttribute("aria-hidden", "true");
             mark.textContent = t("binder.new");
             pocket.append(mark);
@@ -410,7 +436,6 @@ export class BinderView {
         card.inert = true;
         card.data = data;
         pocket.append(card);
-        this.thumbs.set(String(data.id), card);
         return pocket;
     }
 
@@ -446,6 +471,7 @@ export class BinderView {
         const before = this.visibleFaces();
         this.turned = clamp(index, 0, count - 1);
         const still = new Set();
+        const focused = this.book.contains(document.activeElement);
         this.leaves.forEach((leaf, j) => {
             const flip = j < this.turned ? 1 : 0;
             if (Number(leaf.style.getPropertyValue("--flip")) === flip) still.add(leaf);
@@ -457,6 +483,10 @@ export class BinderView {
             front.inert = j !== this.turned;
             back.inert = !(this.mode === "spread" && j === this.turned - 1);
         });
+        // The page holding the focus is turned away: the binder keeps it, not the document.
+        if (focused && document.activeElement?.closest("[inert]")) {
+            this.root.focus({ preventScroll: true });
+        }
         if (!animate) {
             void this.book.offsetWidth;
             this.leaves.forEach((leaf) => leaf.classList.remove("no-transition"));
@@ -477,11 +507,21 @@ export class BinderView {
         }
 
         this.root.classList.toggle("is-open-book", this.turned > 0);
-        this.pageLabel.textContent = `${this.turned + 1} / ${count}`;
         const current = this.currentSet();
+        this.showPageNumbers(current);
         this.tabsRoot.querySelectorAll(".binder-tab").forEach((tab) =>
             tab.setAttribute("aria-current", String(tab.dataset.set === current?.id))
         );
+    }
+
+    /** The pages on show, as printed on them ("2–3 / 7"), after the set's name for screen readers. */
+    showPageNumbers(set) {
+        const total = this.pages.length;
+        const first = this.mode === "spread" ? Math.max(1, 2 * this.turned) : this.turned + 1;
+        const last = this.mode === "spread" ? Math.min(total, 2 * this.turned + 1) : first;
+        const [name, numbers] = this.pageLabel.children;
+        name.textContent = set ? `${localizeSet(set).name}, ` : "";
+        numbers.textContent = `${first === last ? first : `${first}–${last}`} / ${total}`;
     }
 
     /**
@@ -552,12 +592,14 @@ export class BinderView {
     bindBook() {
         this.book.addEventListener("pointerdown", (e) => {
             if (e.pointerType === "mouse" && e.button !== 0) return;
+            if (!e.isPrimary) return;
             this.drag = { x: e.clientX, target: e.target, moved: false, dir: 0, leaf: null, p: 0 };
             this.book.setPointerCapture(e.pointerId);
         });
         this.book.addEventListener("pointermove", (e) => this.onDragMove(e));
-        this.book.addEventListener("pointerup", () => this.onDragEnd());
-        this.book.addEventListener("pointercancel", () => this.onDragEnd());
+        this.book.addEventListener("pointerup", (e) => e.isPrimary && this.onDragEnd());
+        // Taken away by the browser (a pinch): not a tap, the page falls back.
+        this.book.addEventListener("pointercancel", (e) => e.isPrimary && this.onDragEnd(true));
         // Keyboard: Enter or Space on a pocket or a button inside the book.
         this.book.addEventListener("click", (e) => {
             if (e.detail === 0) this.activate(e.target);
@@ -567,7 +609,7 @@ export class BinderView {
     // The page follows the pointer, from the spine side it is turning towards.
     onDragMove(e) {
         const drag = this.drag;
-        if (!drag) return;
+        if (!drag || !e.isPrimary) return;
         const delta = e.clientX - drag.x;
         if (!drag.moved && Math.abs(delta) < TAP_DISTANCE) return;
         drag.moved = true;
@@ -590,12 +632,13 @@ export class BinderView {
         drag.leaf.style.setProperty("--flip", drag.dir > 0 ? drag.p : 1 - drag.p);
     }
 
-    onDragEnd() {
+    onDragEnd(cancelled = false) {
         const drag = this.drag;
         if (!drag) return;
         this.drag = null;
 
         if (!drag.moved) {
+            if (cancelled) return;
             if (this.activate(drag.target)) return;
             // A tap on the right half turns forward, on the left half back.
             const box = this.book.getBoundingClientRect();
@@ -604,7 +647,7 @@ export class BinderView {
         }
         if (!drag.leaf) return;
         drag.leaf.classList.remove("is-dragging");
-        const next = drag.p > TURN_THRESHOLD ? this.turned + drag.dir : this.turned;
+        const next = !cancelled && drag.p > TURN_THRESHOLD ? this.turned + drag.dir : this.turned;
         this.show(next);
     }
 
@@ -654,7 +697,7 @@ export class BinderView {
 
     onPeekDown(e) {
         const card = this.peeking?.card;
-        if (!card || this.peeking.leaving || this.peekDrag?.moving) return;
+        if (!card || this.peeking.leaving || this.peekDrag?.moving || !e.isPrimary) return;
         if (e.pointerType === "mouse" && e.button !== 0) return;
         const control = pressedControl(e);
         this.peekDrag = {
@@ -697,7 +740,7 @@ export class BinderView {
         const card = this.peeking?.card;
         if (!card) return;
         if (!drag.moving) {
-            if (e && card.hasBack && !drag.control) card.toggleFlip();
+            if (e && !drag.control) card.tapped();
             return;
         }
         this.deckManager.isDragging = false;
@@ -749,6 +792,10 @@ export class BinderView {
         this.peekSlot.replaceChildren(card);
         const peeking = { pocket, set, index, card };
         this.peeking = peeking;
+        this.peekView = PageHistory.opened(() => {
+            this.peekView = null;
+            this.putBack();
+        });
 
         this.peekEl.hidden = false;
         // A modal: nothing behind it takes focus, the toolbar included.
@@ -792,6 +839,8 @@ export class BinderView {
         if (!this.peeking) return;
         this.peeking.pocket.classList.remove("is-out");
         this.peeking = null;
+        if (this.peekView) PageHistory.closed(this.peekView);
+        this.peekView = null;
         this.peekDrag = null;
         this.deckManager.peekCard = null;
         this.deckManager.isDragging = false;

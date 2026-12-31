@@ -1,7 +1,6 @@
+import { CONFIG } from "../config.js";
 import { t } from "../i18n.js";
 
-// localStorage key: set once the visitor has handled the deck, the hint never shows again.
-const HINT_KEY = "tcg-gesture-hint";
 // Gone by itself after this long (ms), to come back on the next visit.
 const HINT_LINGER = 9000;
 // Room (px) kept between the hint and the edges of the card's picture.
@@ -9,7 +8,7 @@ const PICTURE_INSET = 10;
 
 function wasLearned() {
     try {
-        return Boolean(localStorage.getItem(HINT_KEY));
+        return Boolean(localStorage.getItem(CONFIG.HINT_KEY));
     } catch {
         return false;
     }
@@ -17,7 +16,8 @@ function wasLearned() {
 
 /**
  * The first time the deck is on screen, a word on how to handle it: throw a card, flip it (when
- * the card in front has a back). It goes at the visitor's first move, and never comes back.
+ * the card in front has a back), or browse with the keyboard on a computer. It goes at the
+ * visitor's first press, and never comes back once a card has been thrown or flipped.
  */
 export class GestureHint {
     constructor(deckManager) {
@@ -26,12 +26,12 @@ export class GestureHint {
         this.learned = wasLearned();
         if (this.learned) return;
 
-        const done = () => this.dismiss(true);
-        document.addEventListener("card-flip", done);
+        document.addEventListener("card-flip", () => this.dismiss(true));
         document.addEventListener("deck-change", (e) => {
-            if (!e.detail.initial && this.shown) done();
+            if (!e.detail.initial) this.dismiss(e.detail.thrown);
         });
-        deckManager.deckContainer.addEventListener("pointerdown", done);
+        // In the way of the card just pressed, but a press alone teaches nothing.
+        deckManager.deckContainer.addEventListener("pointerdown", () => this.dismiss(false));
         // A booster or the binder takes the screen: hide it, without counting it as learned.
         document.addEventListener("open-booster", () => this.dismiss(false));
         document.addEventListener("open-expansion", () => this.dismiss(false));
@@ -45,6 +45,7 @@ export class GestureHint {
         const touch = window.matchMedia("(hover: none)").matches;
         const parts = [t(touch ? "hint.throwTouch" : "hint.throwPointer")];
         if (this.deckManager.cards[0].hasBack) parts.push(t(touch ? "hint.flipTouch" : "hint.flipPointer"));
+        if (!touch) parts.push(t("hint.keys"));
         this.el.textContent = parts.join(" · ");
         this.place(this.deckManager.cards[0]);
         this.el.hidden = false;
@@ -73,7 +74,7 @@ export class GestureHint {
         if (learned && !this.learned) {
             this.learned = true;
             try {
-                localStorage.setItem(HINT_KEY, "1");
+                localStorage.setItem(CONFIG.HINT_KEY, "1");
             } catch {
                 // Storage blocked: it shows again next visit.
             }

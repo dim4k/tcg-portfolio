@@ -40,7 +40,7 @@
 - **Boosters**: slice a pack open, flip the cards one by one, watch them fly into your collection.
 - **Binder**: a page-turning book with one tab per set, cards to pull out and handle full size.
 - **Secret set**: see every card to unlock a hidden booster.
-- **Deck navigation**: throw, scroll, arrow keys, a scrubber, and deep links to a card (`/#projects`) or a whole set (`/#after-hours`).
+- **Deck navigation**: throw, scroll, arrow keys (Space or F to flip), a scrubber, and deep links to a card (`/#projects`) or a whole set (`/#after-hours`).
 - **Sharing**: every card, and every opened set in the collection and the binder, has a share button: the phone's share sheet, or the link copied on a computer.
 - **English & French**, accessible, responsive, and the collection survives in `localStorage`.
 
@@ -54,7 +54,23 @@ python -m http.server 8000   # any static server works
 
 Open http://localhost:8000. ES modules need HTTP, so `file://` won't do.
 
-**Deploy:** upload `index.html` and `public/` to any static host (GitHub Pages, Netlify, nginx, S3…).
+Before pushing, `node tools/check.mjs` checks what is kept in sync by hand (preloads, picture copies,
+French texts, script hashes, weights). GitHub Actions runs it too.
+
+## Deploy
+
+Upload `index.html` and `public/` to any static host (GitHub Pages, Netlify, nginx, S3…).
+
+[`tools/nginx.example.conf`](tools/nginx.example.conf) is a commented nginx configuration with the
+caching, compression and security headers the site expects. Three things to know:
+
+- **Behind Cloudflare**, set *Browser Cache TTL* to "Respect Existing Headers". Otherwise it replaces
+  `no-cache` with its own delay, and a visitor can get new and old scripts together after an update.
+- **Unknown addresses should answer 404.** Serving `index.html` for everything, as single-page apps do,
+  is not needed: cards are addressed after a `#`.
+- **Inline scripts** are allowed by hash in the `Content-Security-Policy` at the top of `index.html`.
+  After changing one, `node tools/check.mjs` prints the new hashes. A host that adds its own scripts
+  to the page (analytics, email obfuscation) will see them blocked.
 
 ## Make it yours
 
@@ -74,6 +90,7 @@ SETS: [
                 rarity: "rare",           // "rare" | "gold" | "secret"
                 slug: "profile",          // antoine.kim/#profile
                 header: { stage: "Professional Profile", name: "Your Name" },
+                // A line can be a link: `href`, or `slug` for another card.
                 back: { title: "…", items: [{ label: "…", text: "…" }] },
             },
         ],

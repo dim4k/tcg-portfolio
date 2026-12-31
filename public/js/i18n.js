@@ -10,7 +10,23 @@ import { FR } from "./locales/fr.js";
  * merged over CONFIG.SETS: see localizeCard / localizeProject). Anything a locale leaves out
  * falls back to English, so a new card shows in English until it is translated.
  */
-const LOCALES = { en: EN, fr: FR };
+const LOCALES = { en: EN, fr: withFrenchSpaces(FR) };
+
+/**
+ * French puts a space before ! ? : and ;, which must not end up at the start of a line: every
+ * text of the locale gets a no-break one instead, those written by its functions included.
+ */
+function withFrenchSpaces(value) {
+    if (typeof value === "string") return value.replace(/ ([!?:;])/g, "\u00a0$1");
+    if (typeof value === "function") return (vars) => withFrenchSpaces(value(vars));
+    if (Array.isArray(value)) return value.map(withFrenchSpaces);
+    if (value && typeof value === "object") {
+        return Object.fromEntries(
+            Object.entries(value).map(([key, entry]) => [key, withFrenchSpaces(entry)])
+        );
+    }
+    return value;
+}
 
 // localStorage key of the visitor's choice. Mirrored in index.html.
 export const LANG_KEY = "tcg-lang";
@@ -33,13 +49,24 @@ export function t(key, vars = {}) {
     return entry.replace(/\{(\w+)\}/g, (match, name) => vars[name] ?? match);
 }
 
-/** `base` with `over` merged in, objects recursively; arrays and values are replaced. */
+/**
+ * `base` with `over` merged in, objects recursively. A list of objects as long as the original
+ * (the lines of a card's back) is merged line by line, so the translation leaves the links out;
+ * any other array or value is replaced.
+ */
 function merge(base, over) {
     if (!over) return base;
+    if (Array.isArray(over)) {
+        const lines =
+            Array.isArray(base) &&
+            base.length === over.length &&
+            over.every((line) => line && typeof line === "object");
+        return lines ? over.map((line, i) => merge(base[i], line)) : over;
+    }
+    if (typeof over !== "object") return over;
     const out = { ...base };
     for (const [key, value] of Object.entries(over)) {
-        const isObject = value && typeof value === "object" && !Array.isArray(value);
-        out[key] = isObject && base?.[key] ? merge(base[key], value) : value;
+        out[key] = base?.[key] ? merge(base[key], value) : value;
     }
     return out;
 }
@@ -86,8 +113,18 @@ export function setLang(next) {
     else window.location.replace(url.href);
 }
 
-/** Translate the static markup: data-i18n (text), data-i18n-label (aria-label). */
+/**
+ * Translate the static markup: data-i18n (text), data-i18n-label (aria-label), and the title
+ * and description of the page. An address naming its language (?lang=) is its own canonical.
+ */
 export function translatePage(root = document) {
+    document.title = t("meta.title");
+    document.querySelector('meta[name="description"]')?.setAttribute("content", t("meta.description"));
+    const asked = new URLSearchParams(window.location.search).get("lang");
+    if (LOCALES[asked]) {
+        const canonical = document.querySelector('link[rel="canonical"]');
+        if (canonical) canonical.href = `${canonical.href}?lang=${asked}`;
+    }
     root.querySelectorAll("[data-i18n]").forEach((el) => {
         el.textContent = t(el.dataset.i18n);
     });

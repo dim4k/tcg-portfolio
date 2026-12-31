@@ -1,6 +1,11 @@
 import { CONFIG } from "../config.js";
 import { Utils } from "./utils.js";
 
+// The phone's tilt: under this change (deg), the card stays as it was drawn, the sensor being
+// never quite still; and the light, which repaints the whole card, moves at most this often (ms).
+const GYRO_STILL = 0.1;
+const GYRO_LIGHT_MS = 30;
+
 export function setCardVars(card, { mx, my, glare }) {
     card.setLight({ mx, my, glare });
 }
@@ -9,10 +14,15 @@ export function setCardVars(card, { mx, my, glare }) {
  * Apply a 3D tilt transform and the holo/glare CSS variables to a card.
  * Shared by the mouse-move and gyroscope code paths.
  */
-function applyTilt(card, { rotateX, rotateY, scale = 1, glare, mx, my }) {
+function applyTilt(card, { rotateX, rotateY, scale = 1, glare, mx, my, light = true }) {
     const scalePart = scale !== 1 ? ` scale(${scale})` : "";
     card.style.transform = `perspective(${CONFIG.TILT_PERSPECTIVE}px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)${scalePart}`;
-    setCardVars(card, { mx, my, glare });
+    if (light) setCardVars(card, { mx, my, glare });
+}
+
+/** The back of a card under this event, if it has more to show than fits: it scrolls. */
+function scrollingList(e) {
+    return e.composedPath().find((el) => el.matches?.(".back-list[data-scrolls]"));
 }
 
 /**
@@ -83,7 +93,8 @@ export class InteractionManager {
             isMobile: Utils.isMobile(),
             // The phone's rest position (null until its first reading), the time of the last
             // reading, and the smoothed tilt away from rest.
-            gyro: { base: null, t: 0, x: 0, y: 0 },
+            // Then the card and the tilt last drawn, and when its light was.
+            gyro: { base: null, t: 0, x: 0, y: 0, card: null, drawnX: 0, drawnY: 0, lit: 0, late: false },
         };
 
         this.elements = {
@@ -120,7 +131,7 @@ export class InteractionManager {
             passive: true,
         });
 
-        // Keyboard navigation: cycle the deck with the arrow keys.
+        // Keyboard: cycle the deck with the arrow keys, turn the card over with Space or F.
         window.addEventListener("keydown", (e) => this.handleKeydown(e));
 
         // Anything that can move a card's box invalidates the cached rect.
@@ -198,9 +209,13 @@ export class InteractionManager {
     handleKeydown(e) {
         if (this.deckManager.isBinderOpen) return;
         if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (this.elements.drawer?.open) return;
 
         const navKeys = ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"];
-        if (!navKeys.includes(e.key)) return;
+        const flips = e.key === " " || e.key === "f" || e.key === "F";
+        if (!flips && !navKeys.includes(e.key)) return;
+        // Up and down scroll the back of a card that has the focus.
+        if ((e.key === "ArrowUp" || e.key === "ArrowDown") && scrollingList(e)) return;
 
         // Never swallow arrows aimed at a focused control inside a card.
         const target = e.composedPath ? e.composedPath()[0] : e.target;
@@ -211,9 +226,14 @@ export class InteractionManager {
         }
 
         e.preventDefault();
-        this.deckManager.rotateCards(
-            e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1
-        );
+        if (flips) {
+            const deck = this.deckManager;
+            if (!e.repeat && !this.isBusy && !deck.isCovered) deck.cards[0]?.tapped();
+            return;
+        }
+        this.deckManager.rotateCards(e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1, {
+            repeat: e.repeat,
+        });
     }
 
     handleMouseMove(e) {
@@ -254,8 +274,9 @@ export class InteractionManager {
     }
 
     handleWheel(e) {
-        // A scroll inside the collection drawer is for the drawer, not the deck behind it.
-        if (this.isBusy || this.elements.drawer?.open) {
+        // A scroll inside the collection drawer is for the drawer, not the deck behind it, and
+        // one over a long card back is for the back.
+        if (this.isBusy || this.elements.drawer?.open || scrollingList(e)) {
             this.wheelAccum = 0;
             return;
         }
@@ -278,7 +299,11 @@ export class InteractionManager {
 
     handleOrientation(event) {
         const activeCard = this.getActiveCard();
-        if (!activeCard || this.isBusy) return;
+        if (!activeCard || this.isBusy || this.elements.drawer?.open) {
+            // Whatever moved the card meanwhile, the next reading draws it again.
+            this.state.gyro.card = null;
+            return;
+        }
 
         const tilt = screenTilt(event);
         if (!tilt) return;
@@ -313,12 +338,30 @@ export class InteractionManager {
         gyro.x += (dx - gyro.x) * CONFIG.GYRO_SMOOTHING;
         gyro.y += (dy - gyro.y) * CONFIG.GYRO_SMOOTHING;
 
+        const moved =
+            gyro.card !== card ||
+            Math.abs(gyro.x - gyro.drawnX) > GYRO_STILL ||
+            Math.abs(gyro.y - gyro.drawnY) > GYRO_STILL;
+        const now = performance.now();
+        const light = (moved || gyro.late) && now - gyro.lit >= GYRO_LIGHT_MS;
+        if (!moved && !light) return;
+        if (moved) {
+            gyro.card = card;
+            gyro.drawnX = gyro.x;
+            gyro.drawnY = gyro.y;
+        }
+        if (light) gyro.lit = now;
+        // Skipped this time: the light catches up on a later reading, even a still one.
+        gyro.late = !light;
+
         applyTilt(card, {
+            light,
             rotateX: -soft(gyro.x * CONFIG.GYRO_SENSITIVITY, CONFIG.GYRO_MAX_ROTATION),
             rotateY: soft(gyro.y * CONFIG.GYRO_SENSITIVITY, CONFIG.GYRO_MAX_ROTATION),
             glare: CONFIG.GLARE_GYRO,
-            mx: 50 + 50 * Math.tanh(gyro.y / CONFIG.GYRO_LIGHT_RANGE),
-            my: 50 + 50 * Math.tanh(gyro.x / CONFIG.GYRO_LIGHT_RANGE),
+            // A tenth of a percent is already finer than the eye.
+            mx: (50 + 50 * Math.tanh(gyro.y / CONFIG.GYRO_LIGHT_RANGE)).toFixed(1),
+            my: (50 + 50 * Math.tanh(gyro.x / CONFIG.GYRO_LIGHT_RANGE)).toFixed(1),
         });
     }
 

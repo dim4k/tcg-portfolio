@@ -59,6 +59,22 @@
     --bg-rare: #1d1438;
     --bg-secret: #0d0b15;
 
+    /* The interface over the cards. Yellow for the one thing to do, blue for what a booster
+       gives (SPARK in booster-fx.js), red for what cannot be undone. */
+    --accent-ui: #ffcf6b;
+    --on-accent-ui: #24170a;
+    --spark: #8fe3ff;
+    --danger: #c93a3f;
+    /* Text: main, secondary, and the quietest, still 4.5:1 on the dark panels. */
+    --text: #fff;
+    --text-muted: rgba(255, 255, 255, 0.8);
+    --text-faint: rgba(255, 255, 255, 0.6);
+    --fs-xs: 11px;
+    --fs-sm: 13px;
+    --fs-md: 15px;
+    --fs-lg: 18px;
+    --fs-xl: 26px;
+
     /* Frosted-glass tints, by opacity percentage. */
     --glass-10: rgba(255, 255, 255, 0.1);
     --glass-20: rgba(255, 255, 255, 0.2);
@@ -77,6 +93,7 @@
    edges, and a phone would zoom out to fit any of that. */
 html {
     overflow: clip;
+    color-scheme: dark;
 }
 
 body {
@@ -102,7 +119,8 @@ body {
 
 input,
 textarea,
-[contenteditable] {
+[contenteditable],
+.toast {
     user-select: text;
     -webkit-user-select: text;
 }
@@ -193,8 +211,81 @@ body[data-rarity="secret"]::after {
 }
 
 /* ==========================================
-   TOOLBAR (collection drawer + binder toggle)
+   COMMON PIECES
    ========================================== */
+/* The one thing to do on a screen: open a booster, show a card in the deck. */
+.btn-primary {
+    border: 0;
+    border-radius: 99px;
+    background: var(--accent-ui);
+    color: var(--on-accent-ui);
+    font-family: "Poppins", sans-serif;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.btn-primary:hover {
+    background: #ffd98a;
+}
+
+.btn-primary[hidden],
+.btn-quiet[hidden] {
+    display: none;
+}
+
+/* "New": a set added since the last visit, a card not looked at yet (the badge of a card in
+   the deck is inside it: .new-badge in tcg-card.css). */
+.tag-new {
+    position: absolute;
+    z-index: 2;
+    padding: 5px 9px;
+    border-radius: 99px;
+    background: var(--accent-ui);
+    color: var(--on-accent-ui);
+    font: 700 var(--fs-xs) / 1 "Poppins", system-ui, sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    rotate: -4deg;
+    pointer-events: none;
+}
+
+/* ==========================================
+   SIGNATURE, TOOLBAR (collection drawer, binder toggle, contact menu, language)
+   ========================================== */
+.signature {
+    position: fixed;
+    top: max(24px, env(safe-area-inset-top));
+    left: max(24px, env(safe-area-inset-left));
+    z-index: var(--z-overlay);
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    border-radius: 8px;
+    color: var(--text-muted);
+    font: 600 var(--fs-sm) / 1.2 "Poppins", sans-serif;
+    text-decoration: none;
+}
+
+.signature:hover {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.signature:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 6px;
+}
+
+/* No room left of the toolbar. */
+@media (max-width: 799px) {
+    .signature {
+        display: none;
+    }
+}
+
 .toolbar {
     position: fixed;
     top: max(24px, env(safe-area-inset-top));
@@ -215,11 +306,13 @@ body[data-rarity="secret"]::after {
 }
 
 .view-toggle-btn {
+    min-height: 44px;
     color: white;
-    padding: 10px 20px;
+    padding: 10px 18px;
     white-space: nowrap;
     cursor: pointer;
     font-family: "Poppins", sans-serif;
+    font-size: var(--fs-md);
     font-weight: 600;
     display: flex;
     align-items: center;
@@ -248,15 +341,67 @@ body[data-rarity="secret"]::after {
     font-size: 18px;
 }
 
-/* The other language, as a two-letter code. */
+/* The other language, as a two-letter code. Same look as .booster-lang (index.html). */
 .lang-btn {
     padding-inline: 14px;
-    font-size: 13px;
+    font-size: var(--fs-sm);
     letter-spacing: 0.06em;
 }
 
+.contact {
+    position: relative;
+}
+
+.contact-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 6px;
+    border: 1px solid var(--glass-20);
+    border-radius: 14px;
+    background: #16141d;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.contact-menu[hidden] {
+    display: none;
+}
+
+.contact-menu > * {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: var(--text);
+    font: 600 14px/1.2 "Poppins", sans-serif;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.contact-menu > :hover {
+    background: var(--glass-10);
+}
+
+.contact-menu > :focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -2px;
+}
+
+.contact-menu svg {
+    width: 18px;
+}
+
 /* ==========================================
-   GESTURE HINT (gesture-hint.js) and TOAST (seen-tracker.js)
+   GESTURE HINT (gesture-hint.js) and TOAST (toast.js)
    ========================================== */
 /* Over the card, on a first visit: how to handle the deck. */
 .deck-hint {
@@ -299,9 +444,10 @@ body[data-rarity="secret"]::after {
 .toast {
     position: fixed;
     left: 50%;
-    /* In line with the toolbar, clear of it (it sits on the right); below it on a phone. */
-    top: max(24px, env(safe-area-inset-top));
-    z-index: calc(var(--z-overlay) + 2);
+    /* Below the toolbar, which it would run into; beside it on a very wide screen. */
+    top: calc(max(24px, env(safe-area-inset-top)) + 56px);
+    /* Over the boosters too (#app-loader). */
+    z-index: 10002;
     translate: -50% 0;
     width: max-content;
     max-width: calc(100vw - 32px);
@@ -314,6 +460,18 @@ body[data-rarity="secret"]::after {
     font: 600 14px/1.35 "Poppins", sans-serif;
     text-align: center;
     animation: hint-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (min-width: 1500px) {
+    .toast {
+        top: max(24px, env(safe-area-inset-top));
+    }
+}
+
+/* Over the boosters, the name is at the top: at the bottom instead. */
+html[data-intro="booster"] #app-loader:not(.is-hidden) ~ .toast {
+    top: auto;
+    bottom: max(24px, env(safe-area-inset-bottom));
 }
 
 @keyframes hint-in {
@@ -377,7 +535,7 @@ body[data-rarity="secret"]::after {
     /* Room for the thumb and its halo at either end of the track. */
     margin: 0 12px;
     cursor: pointer;
-    touch-action: none;
+    touch-action: pinch-zoom;
 }
 
 .deck-scrub[hidden] {
@@ -517,9 +675,9 @@ body[data-rarity="secret"]::after {
     border-radius: 99px;
     display: grid;
     place-items: center;
-    background: #ffcf6b;
-    color: #24170a;
-    font: 700 11px/1 "Poppins", sans-serif;
+    background: var(--accent-ui);
+    color: var(--on-accent-ui);
+    font: 700 var(--fs-xs) / 1 "Poppins", sans-serif;
 }
 
 .collection-badge[hidden] {
@@ -548,7 +706,7 @@ body.booster-revealing .collection-btn {
 }
 
 .collection-badge.is-incoming {
-    background: #8fe3ff;
+    background: var(--spark);
     color: #0a0b1e;
     animation: badge-pop 0.35s ease-out;
 }
@@ -607,14 +765,14 @@ body.booster-revealing .collection-btn {
 
 .collection-head h2 {
     margin: 0;
-    font-size: 18px;
+    font-size: var(--fs-lg);
     font-weight: 700;
 }
 
 .collection-head p {
     margin: 6px 0 0;
-    font: 600 11px/1.3 ui-monospace, Consolas, monospace;
-    color: rgba(255, 255, 255, 0.6);
+    font: 600 12px/1.3 ui-monospace, Consolas, monospace;
+    color: var(--text-muted);
 }
 
 /* What seeing every card leads to. */
@@ -624,8 +782,43 @@ body.booster-revealing .collection-btn {
     border-radius: 10px;
     border: 1px dashed rgba(230, 220, 255, 0.3);
     background: rgba(170, 150, 255, 0.07);
-    font: 600 11.5px/1.35 "Poppins", sans-serif;
+    font: 600 var(--fs-sm) / 1.35 "Poppins", sans-serif;
     color: rgba(230, 220, 255, 0.85);
+}
+
+/* The way there: the next card, or every booster at once. */
+.collection-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.collection-actions button {
+    min-height: 40px;
+    padding: 8px 16px;
+    font: 700 var(--fs-sm) / 1.2 "Poppins", sans-serif;
+}
+
+.collection-actions:not(:has(> :not([hidden]))) {
+    display: none;
+}
+
+.btn-quiet {
+    border: 1px solid var(--glass-20);
+    border-radius: 99px;
+    background: var(--glass-10);
+    color: var(--text);
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.btn-quiet:hover {
+    background: var(--glass-20);
+}
+
+.collection-actions button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
 }
 
 .collection-goal.is-done {
@@ -700,15 +893,16 @@ body.booster-revealing .collection-btn {
 }
 
 .collection-tile b {
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
     line-height: 1.2;
     text-align: center;
 }
 
 .collection-tile small {
-    font: 600 10px/1 ui-monospace, Consolas, monospace;
-    letter-spacing: 0.03em;
-    color: rgba(255, 255, 255, 0.6);
+    font: 600 var(--fs-xs) / 1.2 ui-monospace, Consolas, monospace;
+    letter-spacing: 0.02em;
+    text-align: center;
+    color: var(--text-muted);
 }
 
 /* An opened set's tile, with the button sharing the link to it in its corner. */
@@ -727,7 +921,7 @@ body.booster-revealing .collection-btn {
     border: 1px solid transparent;
     border-radius: 50%;
     background: transparent;
-    color: rgba(255, 255, 255, 0.55);
+    color: var(--text-faint);
     font-size: 13px;
     display: grid;
     place-items: center;
@@ -747,15 +941,12 @@ body.booster-revealing .collection-btn {
 }
 
 .collection-tile.is-sealed small {
-    color: #ffcf6b;
+    color: var(--accent-ui);
 }
 
-.collection-tile .new-ribbon {
+.collection-tile .tag-new {
     top: 8px;
     right: 8px;
-    rotate: 6deg;
-    font-size: 9px;
-    padding: 4px 7px;
 }
 
 .collection-bar {
@@ -794,11 +985,11 @@ body.booster-revealing .collection-btn {
 }
 
 .collection-reset {
-    padding: 6px 10px;
+    padding: 10px 12px;
     border: 0;
     background: none;
-    color: rgba(255, 255, 255, 0.4);
-    font: 600 11px/1 ui-monospace, Consolas, monospace;
+    color: var(--text-faint);
+    font: 600 var(--fs-xs) / 1 ui-monospace, Consolas, monospace;
     letter-spacing: 0.06em;
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -850,7 +1041,7 @@ body.booster-revealing .collection-btn {
 
 .collection-confirm button.is-danger {
     border-color: transparent;
-    background: #e5484d;
+    background: var(--danger);
 }
 
 .collection-reset:focus-visible,
@@ -910,16 +1101,13 @@ body.booster-revealing .collection-btn {
 }
 
 /* A set added since the last visit waits among the sealed ones. */
-.booster-dock .new-ribbon {
+.booster-dock .tag-new {
     top: -10px;
     right: -10px;
-    rotate: 8deg;
-    font-size: 9px;
-    padding: 4px 7px;
     display: none;
 }
 
-.booster-dock.is-new .new-ribbon {
+.booster-dock.is-new .tag-new {
     display: block;
 }
 
@@ -983,12 +1171,8 @@ body.booster-revealing .collection-btn {
 }
 
 .booster-dock-cta {
-    padding: 8px 12px;
-    border-radius: 10px;
-    background: #ffcf6b;
-    color: #24170a;
-    font-size: 12px;
-    font-weight: 700;
+    padding: 8px 14px;
+    font-size: var(--fs-sm);
     line-height: 1;
 }
 
@@ -1041,19 +1225,6 @@ body:not(.binder-active) .booster-btn,
     outline-offset: 2px;
 }
 
-/* Visible to screen readers only. */
-.sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-}
-
 /* ==========================================
    REDUCED MOTION
    ========================================== */
@@ -1064,6 +1235,8 @@ body:not(.binder-active) .booster-btn,
     .deck-scrub-thumb,
     .deck-scrub-fill,
     .collection-tile,
+    .btn-primary,
+    .btn-quiet,
     .pack-mini {
         transition: none !important;
     }

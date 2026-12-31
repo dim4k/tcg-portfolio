@@ -81,7 +81,8 @@ export class DeckNav {
             t("nav.valueText", { name: card.header.name, i: index + 1, n: total })
         );
 
-        if (initial || !this.status) return;
+        // The scrubber says its own value when it has the focus: not twice.
+        if (initial || !this.status || document.activeElement === this.scrub) return;
         this.status.textContent = t("nav.status", { name: card.header.name, i: index + 1, n: total });
     }
 
@@ -91,6 +92,8 @@ export class DeckNav {
         scrub.addEventListener("pointerdown", (e) => {
             if (e.pointerType === "mouse" && e.button !== 0) return;
             scrub.setPointerCapture(e.pointerId);
+            // Any card may be next: their pictures have waited until now.
+            this.deckManager.loadImages();
             this.dragging = true;
             scrub.classList.add("is-dragging", "show-tip");
             this.pick(e.clientX);
@@ -114,7 +117,7 @@ export class DeckNav {
             const deck = this.deckManager;
             if (steps[e.key]) {
                 e.preventDefault();
-                deck.rotateCards(steps[e.key]);
+                deck.rotateCards(steps[e.key], { repeat: e.repeat });
             } else if (e.key === "Home" || e.key === "End") {
                 e.preventDefault();
                 deck.goTo(e.key === "Home" ? 0 : deck.cardData.length - 1, { instant: true });

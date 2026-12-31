@@ -54,7 +54,7 @@ export function isThrow(drag, releasedAt) {
 
 /**
  * Grab the front card with a mouse or a finger and throw it to cycle the deck. A press that
- * barely moves is a click instead, and flips the card when it has a back.
+ * barely moves is a click instead, and flips the card (TcgCard.tapped).
  */
 export class CardDrag {
     constructor(deckManager) {
@@ -72,6 +72,8 @@ export class CardDrag {
         const deck = this.deckManager;
         // A press that never moved and was let go off the card leaves a stale drag behind.
         if (this.drag?.moving || deck.isAnimating || deck.isBinderOpen) return;
+        // A second finger is the start of a pinch: the browser zooms, the card stays.
+        if (!e.isPrimary) return;
         if (e.pointerType === "mouse" && e.button !== 0) return;
 
         const card = e.target.closest?.("tcg-card");
@@ -122,7 +124,7 @@ export class CardDrag {
         const { card } = drag;
 
         if (!drag.moving) {
-            if (card.hasBack && !drag.control) card.toggleFlip();
+            if (!drag.control) card.tapped();
             return;
         }
 

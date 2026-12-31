@@ -27,14 +27,22 @@ export function shareLink({ url, title }) {
     return copyLink(url);
 }
 
-function copyLink(url) {
-    return Utils.copyText(url).then(
+const copyLink = (url) => copyWithToast(url, t("share.copied"));
+
+/**
+ * Copy `text` and say so with `done`; refused by the browser, the toast holds the text itself,
+ * to copy by hand.
+ * @returns {Promise<"copied"|null>}
+ */
+export function copyWithToast(text, done) {
+    return Utils.copyText(text).then(
         () => {
-            showToast(t("share.copied"));
+            if (done) showToast(done);
             return "copied";
         },
         (err) => {
             console.error(`Copy failed: ${err.message}`);
+            showToast(t("share.failed", { value: text }));
             return null;
         }
     );

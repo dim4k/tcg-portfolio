@@ -1,6 +1,7 @@
 import { CONFIG } from "../config.js";
 import { Utils } from "../modules/utils.js";
 import { icon } from "../modules/icons.js";
+import { copyWithToast } from "../modules/share.js";
 import { localizeSet, t } from "../i18n.js";
 
 const template = document.createElement("template");
@@ -12,7 +13,7 @@ template.innerHTML = `
             <div class="card-header">
                 <div>
                     <div class="stage-label"></div>
-                    <div class="card-name"></div>
+                    <h2 class="card-name"></h2>
                 </div>
                 <div class="card-hp">
                     <span class="hp-label"></span>
@@ -79,7 +80,7 @@ template.innerHTML = `
             <div class="back-mark"></div>
             <div class="back-header">
                 <div class="stage-label back-stage"></div>
-                <div class="back-title"></div>
+                <h2 class="back-title"></h2>
             </div>
             <dl class="back-list"></dl>
             <div class="card-footer">
@@ -134,6 +135,8 @@ const sheetReady = fetch(
     });
 
 const COPIED_RESET = 2000;
+// The lean of a card without a back, tapped: it answers, and has nothing more to show.
+const LEAN = 420;
 // The "new" badge stays at least this long (ms) after the card comes to the front, even once
 // the card counts as seen: long enough to be noticed.
 const NEW_BADGE_MIN = 2000;
@@ -176,6 +179,9 @@ class TcgCard extends HTMLElement {
             back: this.shadowRoot.querySelector(".face.back"),
         };
         this.litLayers = [...this.shadowRoot.querySelectorAll(LIT_LAYERS)];
+        this.backList = this.shadowRoot.querySelector(".back-list");
+        // A renderer sets it before `data`: the picture then waits for loadImage().
+        this.deferImage = false;
         this.syncFaces();
 
         // One delegated listener for the buttons of both faces, and nothing to leak on detach.
@@ -234,6 +240,33 @@ class TcgCard extends HTMLElement {
         else if (after === "0" && before !== "0") this.frontSince = performance.now();
     }
 
+    // A long back scrolls inside the card. Watched only while the card is in the page.
+    connectedCallback() {
+        if (!this.hasBack || this.hasAttribute("thumbnail")) return;
+        this.backObserver ??= new ResizeObserver(() => this.syncBackScroll());
+        // Its lines too: they grow when their font arrives.
+        [this.backList, ...this.backList.children].forEach((el) => this.backObserver.observe(el));
+    }
+
+    disconnectedCallback() {
+        this.backObserver?.disconnect();
+    }
+
+    /** Only a list with more to show can be focused and scrolled (interactions.js, the CSS). */
+    syncBackScroll() {
+        const list = this.backList;
+        const scrolls = list.scrollHeight > list.clientHeight + 1;
+        if (scrolls === list.hasAttribute("data-scrolls")) return;
+        list.toggleAttribute("data-scrolls", scrolls);
+        if (scrolls) {
+            list.tabIndex = 0;
+            list.setAttribute("aria-label", this._data.back.title);
+        } else {
+            list.removeAttribute("tabindex");
+            list.removeAttribute("aria-label");
+        }
+    }
+
     set data(data) {
         this._data = data;
         this.render();
@@ -264,6 +297,20 @@ class TcgCard extends HTMLElement {
             const face = this.flipped ? this.faces.back : this.faces.front;
             face.querySelector(".flip-btn").focus();
         }
+    }
+
+    /** Tapped, or picked with the keyboard: it turns over, or leans when it has no back. */
+    tapped() {
+        if (this.hasBack) {
+            this.toggleFlip();
+            return;
+        }
+        if (Utils.prefersReducedMotion()) return;
+        this.playShine();
+        this.animate([{ rotate: "0deg" }, { rotate: "-1.6deg" }, { rotate: "1deg" }, { rotate: "0deg" }], {
+            duration: LEAN,
+            easing: "ease-in-out",
+        });
     }
 
     // Only the visible face can be focused or read by assistive tech.
@@ -308,10 +355,6 @@ class TcgCard extends HTMLElement {
     }
 
     /**
-     * One pass of the light sweep over the foil. Restarting the animation needs the attribute
-     * to be removed and re-added across a style flush.
-     */
-    /**
      * Where the light falls (mx, my: percent of the card) and how strong the glare is; any
      * left out stays as it was. Written on the layers that read them (LIT_LAYERS), where they
      * do not inherit (base.css): set on the card, every element in it would restyle on every
@@ -325,6 +368,10 @@ class TcgCard extends HTMLElement {
         }
     }
 
+    /**
+     * One pass of the light sweep over the foil. Restarting the animation needs the attribute
+     * to be removed and re-added across a style flush.
+     */
     playShine() {
         if (Utils.prefersReducedMotion()) return;
         this.removeAttribute("shining");
@@ -338,6 +385,7 @@ class TcgCard extends HTMLElement {
 
         if (data.theme) this.setAttribute("theme", data.theme);
         if (data.brand) this.applyBrand(data.brand);
+        this.toggleAttribute("branded", Boolean(data.brand));
         // Rare and gold cards wear their own finish (tcg-card.css).
         const rarity = CONFIG.RARITIES[data.rarity];
         if (rarity) this.setAttribute("rarity", data.rarity);
@@ -345,7 +393,7 @@ class TcgCard extends HTMLElement {
         const rarityName = rarity ? t(`rarity.${data.rarity}`) : null;
         this.setAttribute("data-id", data.id);
         this.setAttribute("role", "group");
-        this.setAttribute("aria-roledescription", "card");
+        this.setAttribute("aria-roledescription", t("card.role"));
         this.setAttribute(
             "aria-label",
             [data.header.name, data.setLabel, rarityName].filter(Boolean).join(", ")
@@ -400,12 +448,23 @@ class TcgCard extends HTMLElement {
         art.replaceChildren(data.art ? icon(data.art.icon) : "");
 
         const [avif, webp] = this.shadowRoot.querySelectorAll("source");
-        if (!data.image) {
-            img.removeAttribute("src");
-            avif.removeAttribute("srcset");
-            webp.removeAttribute("srcset");
-            return;
-        }
+        img.removeAttribute("src");
+        avif.removeAttribute("srcset");
+        webp.removeAttribute("srcset");
+        this.imageLoaded = false;
+        if (data.image && !this.deferImage) this.loadImage();
+    }
+
+    /**
+     * Ask for the picture, once. The deck asks for those near the front only: its cards are all
+     * stacked in the middle of the screen, where loading="lazy" holds none of them back.
+     */
+    loadImage() {
+        const data = this._data;
+        if (this.imageLoaded || !data?.image) return;
+        this.imageLoaded = true;
+        const img = this.shadowRoot.querySelector(".card-image");
+        const [avif, webp] = this.shadowRoot.querySelectorAll("source");
 
         // The front card's image is the LCP element; the ones behind it can wait.
         const isActive = this.dataset.pos === "0";
@@ -413,16 +472,14 @@ class TcgCard extends HTMLElement {
         if (isJpeg) {
             avif.srcset = data.image.replace(/\.jpe?g$/i, ".avif");
             webp.srcset = data.image.replace(/\.jpe?g$/i, ".webp");
-        } else {
-            avif.removeAttribute("srcset");
-            webp.removeAttribute("srcset");
         }
-        img.src = data.image;
         img.alt = data.header.name;
         img.dataset.card = data.id;
-        img.loading = isActive ? "eager" : "lazy";
+        // Before the address: they only count for a request not sent yet.
+        img.loading = this.hasAttribute("thumbnail") ? "lazy" : "eager";
         img.fetchPriority = isActive ? "high" : "auto";
         img.decoding = isActive ? "auto" : "async";
+        img.src = data.image;
     }
 
     renderBody(data) {
@@ -461,19 +518,26 @@ class TcgCard extends HTMLElement {
         );
     }
 
-    linkButton(entry) {
+    /** A link that leaves the card alone: no flip, and a press on it can still grab the card. */
+    link(href) {
         const a = document.createElement("a");
-        a.href = entry.url;
-        a.className = "action-btn";
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-        // Not draggable: a press on a link must be able to grab the card (card-drag.js).
+        a.href = href;
+        // A new tab for a site only: with mailto:, it would stay open and empty.
+        if (/^https?:/.test(href)) {
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+        }
+        // Not draggable: the press must be able to grab the card (card-drag.js).
         a.draggable = false;
+        a.addEventListener("click", (e) => e.stopPropagation());
+        return a;
+    }
+
+    linkButton(entry) {
+        const a = this.link(entry.url);
+        a.className = "action-btn";
         if (entry.brand) a.style.setProperty("--brand", entry.brand);
         a.append(icon(entry.icon), ` ${entry.label}`);
-
-        // Stop propagation on links to prevent card interaction issues
-        a.addEventListener("click", (e) => e.stopPropagation());
         return a;
     }
 
@@ -498,14 +562,13 @@ class TcgCard extends HTMLElement {
         let resetTimer = null;
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
-            Utils.copyText(entry.copy).then(
-                () => {
-                    setState(true);
-                    clearTimeout(resetTimer);
-                    resetTimer = setTimeout(() => setState(false), COPIED_RESET);
-                },
-                (err) => console.error(`Copy failed: ${err.message}`)
-            );
+            // The button itself says it worked; a toast shows the address when it did not.
+            copyWithToast(entry.copy).then((outcome) => {
+                if (!outcome) return;
+                setState(true);
+                clearTimeout(resetTimer);
+                resetTimer = setTimeout(() => setState(false), COPIED_RESET);
+            });
         });
 
         wrap.append(link, btn);
@@ -542,8 +605,10 @@ class TcgCard extends HTMLElement {
     renderFooter(data) {
         this.shadowRoot.querySelector(".weakness").textContent =
             data.footer.text;
-        // A card with a slug has an address of its own, to share.
-        this.toggleAttribute("shareable", Boolean(data.slug));
+        // A card with a slug has an address of its own, to share. Not a secret one: its link
+        // opens nothing for someone who has not unlocked it.
+        const secret = CONFIG.SETS.find((set) => set.id === data.setId)?.secret;
+        this.toggleAttribute("shareable", Boolean(data.slug) && !secret);
         this.shadowRoot.querySelectorAll(".share-btn").forEach((btn) => {
             btn.setAttribute("aria-label", t("card.share"));
             btn.title = t("card.share");
@@ -578,15 +643,21 @@ class TcgCard extends HTMLElement {
             .querySelector(".back-mark")
             .replaceChildren(icon(data.body.row1.icon));
 
-        const list = this.shadowRoot.querySelector(".back-list");
-        list.replaceChildren(
-            ...back.items.map(({ label, text }) => {
+        this.backList.replaceChildren(
+            ...back.items.map(({ label, text, href, slug }) => {
                 const item = document.createElement("div");
                 item.className = "back-item";
                 const dt = document.createElement("dt");
                 dt.textContent = label;
                 const dd = document.createElement("dd");
-                dd.textContent = text;
+                if (href || slug) {
+                    // `slug`: another card, through the address (deep-link.js).
+                    const a = this.link(href || `#${slug}`);
+                    a.textContent = text;
+                    dd.append(a);
+                } else {
+                    dd.textContent = text;
+                }
                 item.append(dt, dd);
                 return item;
             })
